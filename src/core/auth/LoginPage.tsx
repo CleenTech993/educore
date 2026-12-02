@@ -1,16 +1,35 @@
 import React, { useState } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, Building2, Lock, Server, UserPlus } from "lucide-react";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { AlertCircle, ArrowLeft, Building2, GraduationCap, Lock, Server, Shield, UserPlus } from "lucide-react";
 import { useAuth } from "./AuthContext";
 import { getAppEnvironment } from "../configuration/env";
+import { tryGetSupabaseClient } from "../configuration/supabaseClient";
+import { fetchPublicInstitutionWebsite } from "../../modules/institutions/services/institutionWebsiteService";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label } from "../../shared/components/ui";
 import { ErrorState, SuccessBanner } from "../../shared/components/PageStates";
 
-export function LoginPage() {
-  const { session, isConfigured, signIn, signUp } = useAuth();
+export type LoginPortalKind = "general" | "student" | "admin" | "super_admin";
+
+export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortalKind }) {
+  const { session, isConfigured, signIn, signUp, signOut } = useAuth();
+  const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const nextPath = searchParams.get("next");
-  const isSuperAdminFlow = nextPath === "/super-admin" || nextPath === "/platform";
+
+  const resolvedKind: LoginPortalKind =
+    portalKind !== "general"
+      ? portalKind
+      : nextPath === "/super-admin" || nextPath === "/platform"
+      ? "super_admin"
+      : "general";
+
+  const hasDb = Boolean(tryGetSupabaseClient());
+  const siteQuery = useQuery({
+    queryKey: ["public-site", slug],
+    queryFn: () => fetchPublicInstitutionWebsite(slug!),
+    enabled: Boolean(slug && hasDb),
+  });
 
   const env = getAppEnvironment();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
@@ -21,11 +40,38 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const inst = siteQuery.data?.institution;
+  const primaryColor = inst?.primary_color ?? (resolvedKind === "student" ? "#0369A1" : "#1E3A8A");
+  const secondaryColor = inst?.secondary_color ?? "#0F172A";
+
   if (session) {
+    const activeRole = session.activeMembership?.roleCode;
+    if (resolvedKind === "super_admin") {
+      return <Navigate to="/super-admin" replace />;
+    }
+    if (resolvedKind === "student") {
+      if (activeRole && activeRole !== "student" && activeRole !== "guardian") {
+        // Admin/staff signed in on student login portal: offer clean guidance
+      } else {
+        return <Navigate to={activeRole === "guardian" ? "/app/guardian-portal" : "/app/student-portal"} replace />;
+      }
+    }
+    if (resolvedKind === "admin") {
+      if (activeRole === "student" || activeRole === "guardian") {
+        // Student must use student login portal
+      } else {
+        return <Navigate to={activeRole === "trainer" ? "/app/trainer-portal" : "/app/dashboard"} replace />;
+      }
+    }
     if (nextPath && (nextPath.startsWith("/super-admin") || nextPath.startsWith("/platform") || nextPath.startsWith("/app"))) {
       return <Navigate to={nextPath} replace />;
     }
-    return <Navigate to={session.isPlatformSuperAdmin && !session.activeMembership ? "/super-admin" : "/app/dashboard"} replace />;
+    if (session.isPlatformSuperAdmin && !session.activeMembership) {
+      return <Navigate to="/super-admin" replace />;
+    }
+    if (activeRole === "student") return <Navigate to="/app/student-portal" replace />;
+    if (activeRole === "guardian") return <Navigate to="/app/guardian-portal" replace />;
+    return <Navigate to="/app/dashboard" replace />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -35,7 +81,18 @@ export function LoginPage() {
       setError(null);
       setNotice(null);
       if (mode === "signin") {
-        await signIn(email, password);
+        const newSession = await signIn(email, password);
+        const roleCode = newSession?.activeMembership?.roleCode;
+        if (resolvedKind === "admin" && (roleCode === "student" || roleCode === "guardian")) {
+          await signOut();
+          setError("Students and Guardians must sign in via the Student Login Portal (/student-login).");
+          return;
+        }
+        if (resolvedKind === "student" && roleCode && roleCode !== "student" && roleCode !== "guardian") {
+          await signOut();
+          setError("Staff and Administrators must sign in via the Institution Admin Login (/admin-login).");
+          return;
+        }
       } else {
         const res = await signUp(email, password, fullName);
         if (res.needsEmailConfirmation) {
@@ -50,36 +107,65 @@ export function LoginPage() {
     }
   };
 
+  const titleText =
+    resolvedKind === "super_admin"
+      ? "Platform Super Admin Console"
+      : resolvedKind === "student"
+      ? `${inst?.short_name ?? "EduCore"} — Student Portal Login`
+      : resolvedKind === "admin"
+      ? `${inst?.short_name ?? "EduCore"} — Institution Admin & Staff Login`
+      : `${inst?.short_name ?? "EduCore IMS"} Sign In`;
+
+  const subtitleText =
+    resolvedKind === "super_admin"
+      ? "Platform governance, tenant provisioning & subscription licensing"
+      : resolvedKind === "student"
+      ? "Access your timetable, CBET progress, exam results, fee statements & M-Pesa payments"
+      : "Principal, Registrar, Finance Officer, HOD, HR & Trainer operations portal";
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 px-4 py-12">
+    <div
+      className="flex min-h-screen items-center justify-center px-4 py-12"
+      style={{
+        background: `linear-gradient(135deg, ${secondaryColor} 0%, ${primaryColor} 100%)`,
+      }}
+    >
       <div className="w-full max-w-md space-y-4">
-        <div className="flex items-center justify-between text-xs text-blue-200">
-          <Link to="/" className="inline-flex items-center gap-1 hover:text-white">
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to EduCore Home
+        <div className="flex items-center justify-between text-xs text-white/80">
+          <Link to={slug ? `/i/${slug}` : "/"} className="inline-flex items-center gap-1 hover:text-white">
+            <ArrowLeft className="h-3.5 w-3.5" /> {slug ? `Back to ${inst?.short_name ?? slug} Website` : "Back to EduCore Home"}
           </Link>
-          <span>{isSuperAdminFlow ? "Platform Super Admin" : "Institution Portal"}</span>
+          <span>
+            {resolvedKind === "student"
+              ? "Student Portal"
+              : resolvedKind === "super_admin"
+              ? "Super Admin"
+              : "Staff & Admin"}
+          </span>
         </div>
 
         <div className="text-center text-white">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 font-bold text-white shadow-lg">
-            <Building2 className="h-6 w-6" />
+          <div
+            className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-white/15 font-bold text-white shadow-lg backdrop-blur"
+          >
+            {resolvedKind === "student" ? (
+              <GraduationCap className="h-6 w-6" />
+            ) : resolvedKind === "super_admin" ? (
+              <Shield className="h-6 w-6" />
+            ) : (
+              <Building2 className="h-6 w-6" />
+            )}
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">EduCore IMS</h1>
-          <p className="mt-1 text-xs text-blue-200">
-            Multi-Tenant Education Institution Management System
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight">{inst?.name ?? "EduCore IMS"}</h1>
+          <p className="mt-1 text-xs text-white/80">{subtitleText}</p>
         </div>
 
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2 text-sm">
                 {mode === "signin" ? <Lock className="h-4 w-4 text-blue-800" /> : <UserPlus className="h-4 w-4 text-blue-800" />}
-                {isSuperAdminFlow
-                  ? "Platform Super Admin Access"
-                  : mode === "signin"
-                  ? "Institutional Sign In"
-                  : "Create Account"}
+                {mode === "signin" ? titleText : "Create Account"}
               </CardTitle>
               <button
                 type="button"
@@ -90,7 +176,7 @@ export function LoginPage() {
                   setNotice(null);
                 }}
               >
-                {mode === "signin" ? "Need an account?" : "Have an account?"}
+                {mode === "signin" ? "Create account" : "Back to sign in"}
               </button>
             </div>
             <CardDescription>
@@ -106,9 +192,8 @@ export function LoginPage() {
                     <p className="font-semibold">Backend Configuration Required</p>
                     <p className="mt-1">
                       Set <code className="font-mono">VITE_SUPABASE_URL</code> and{" "}
-                      <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in <code className="font-mono">.env</code>{" "}
-                      (or Vercel Environment Variables) and apply migrations in{" "}
-                      <code className="font-mono">supabase/migrations/</code> to authenticate against PostgreSQL.
+                      <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> and apply migrations{" "}
+                      <code className="font-mono">0001</code>–<code className="font-mono">0014</code>.
                     </p>
                   </div>
                 </div>
@@ -132,14 +217,22 @@ export function LoginPage() {
                 </div>
               )}
               <div>
-                <Label htmlFor="email">Email Address</Label>
+                <Label htmlFor="email">
+                  {resolvedKind === "student" ? "Student Email" : "Institutional Email"}
+                </Label>
                 <Input
                   id="email"
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={isSuperAdminFlow ? "ochiengclinton993@gmail.com" : "principal@nairobitti.ac.ke"}
+                  placeholder={
+                    resolvedKind === "super_admin"
+                      ? "ochiengclinton993@gmail.com"
+                      : resolvedKind === "student"
+                      ? "student@nairobitti.ac.ke"
+                      : "principal@nairobitti.ac.ke"
+                  }
                 />
               </div>
               <div>
@@ -158,25 +251,42 @@ export function LoginPage() {
                 {submitting
                   ? "Verifying credentials..."
                   : mode === "signin"
-                  ? "Sign In to EduCore"
+                  ? "Sign In"
                   : "Create Account"}
               </Button>
             </form>
 
-            <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-800">
-              <Link to="/#register" className="font-medium text-blue-700 hover:underline dark:text-blue-400">
-                Register Institution
-              </Link>
-              <Link to="/apply/nairobi-tti" className="font-medium text-blue-700 hover:underline dark:text-blue-400">
-                Student Admission Portal
+            {/* Clear cross-links between separate login portals */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-800">
+              {resolvedKind !== "student" && (
+                <Link
+                  to={slug ? `/i/${slug}/student-login` : "/student-login"}
+                  className="font-medium text-blue-700 hover:underline dark:text-blue-400"
+                >
+                  Student Login Portal →
+                </Link>
+              )}
+              {resolvedKind !== "admin" && (
+                <Link
+                  to={slug ? `/i/${slug}/admin-login` : "/admin-login"}
+                  className="font-medium text-blue-700 hover:underline dark:text-blue-400"
+                >
+                  Institution Admin Login →
+                </Link>
+              )}
+              <Link
+                to={slug ? `/apply/${slug}` : "/#register"}
+                className="font-medium text-slate-600 hover:underline dark:text-slate-300"
+              >
+                {slug ? "Apply Online" : "Register Institution"}
               </Link>
             </div>
           </CardContent>
         </Card>
 
-        <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
+        <div className="flex items-center justify-center gap-2 text-[11px] text-white/70">
           <Server className="h-3.5 w-3.5" />
-          <span>Supports Cloud SaaS &amp; Self-Hosted Docker PostgreSQL Deployments</span>
+          <span>Separate Student, Institution Admin &amp; Platform Super Admin Authentication</span>
         </div>
       </div>
     </div>

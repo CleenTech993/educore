@@ -27,7 +27,7 @@ import {
 } from "../services/platformService";
 
 export function PlatformDashboardPage() {
-  const { session } = useAuth();
+  const { session, reloadSession } = useAuth();
   const queryClient = useQueryClient();
   const [feedback, setFeedback] = useState<string | null>(null);
   const [supportTenantId, setSupportTenantId] = useState("");
@@ -75,10 +75,28 @@ export function PlatformDashboardPage() {
 
   if (!session?.isPlatformSuperAdmin) {
     return (
-      <PermissionDeniedState
-        moduleName="Platform Super Admin Console"
-        requiredPermission="platform_admins.is_active"
-      />
+      <div className="space-y-4">
+        <PermissionDeniedState
+          moduleName="Platform Super Admin Console"
+          requiredPermission="platform_admins.is_active"
+        />
+        <Card>
+          <CardContent className="space-y-3 p-4 text-xs text-slate-600 dark:text-slate-300">
+            <p>
+              Signed in as: <span className="font-mono font-semibold">{session?.email ?? "Unknown"}</span> (User ID:{" "}
+              <span className="font-mono">{session?.userId ?? "-"}</span>)
+            </p>
+            <p>
+              If you are <code className="font-mono">ochiengclinton993@gmail.com</code>, ensure Supabase migrations{" "}
+              <code className="font-mono">0001</code>–<code className="font-mono">0014</code> have been applied to your
+              connected PostgreSQL database, then click Re-verify Super Admin Access below.
+            </p>
+            <Button size="sm" onClick={() => void reloadSession()}>
+              Re-verify Super Admin Access
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
     );
   }
 

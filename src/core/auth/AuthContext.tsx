@@ -10,13 +10,13 @@ interface AuthContextValue {
   isLoading: boolean;
   error: string | null;
   isConfigured: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<UserSessionContext | null>;
   signUp: (email: string, password: string, fullName: string) => Promise<{ needsEmailConfirmation: boolean }>;
   signOut: () => Promise<void>;
   switchInstitution: (tenantId: string) => Promise<void>;
   can: (permission: PermissionCode) => boolean;
   moduleActive: (moduleCode: ModuleCode) => boolean;
-  reloadSession: () => Promise<void>;
+  reloadSession: () => Promise<UserSessionContext | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -27,11 +27,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadSupabaseSession = useCallback(async () => {
+  const loadSupabaseSession = useCallback(async (): Promise<UserSessionContext | null> => {
     const client = tryGetSupabaseClient();
     if (!client) {
       setIsLoading(false);
-      return;
+      return null;
     }
 
     try {
@@ -40,12 +40,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { data: authData, error: authErr } = await client.auth.getUser();
       if (authErr || !authData.user) {
         setSession(null);
-        return;
+        return null;
       }
 
       const user = authData.user;
+
+      // Self-heal allowlisted Platform Super Admins (e.g., ochiengclinton993@gmail.com)
+      let rpcSuperAdmin = false;
+      const { data: bootstrapData, error: bootstrapErr } = await client.rpc("bootstrap_super_admin_session");
+      if (!bootstrapErr && bootstrapData && typeof bootstrapData === "object") {
+        rpcSuperAdmin = Boolean((bootstrapData as { is_platform_super_admin?: boolean }).is_platform_super_admin);
+      }
+
       const [{ data: profile }, { data: platformAdmin }, { data: membershipRows }] = await Promise.all([
-        client.from("user_profiles").select("*").eq("id", user.id).single(),
+        client.from("user_profiles").select("*").eq("id", user.id).maybeSingle(),
         client.from("platform_admins").select("id, is_active").eq("user_id", user.id).maybeSingle(),
         client
           .from("tenant_memberships")
@@ -108,17 +116,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const activeMembership = memberships.find((m) => m.tenantId === activeId) ?? null;
       applyInstitutionTheme(activeMembership);
 
-      setSession({
+      const builtSession: UserSessionContext = {
         userId: user.id,
         email: user.email ?? "",
         fullName: String(profile?.full_name ?? user.email ?? "User"),
-        isPlatformSuperAdmin: Boolean(platformAdmin?.is_active),
+        isPlatformSuperAdmin: rpcSuperAdmin || Boolean(platformAdmin?.is_active),
         memberships,
         activeTenantId: activeId,
         activeMembership,
-      });
+      };
+      setSession(builtSession);
+      return builtSession;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to initialize session");
+      return null;
     } finally {
       setIsLoading(false);
     }
@@ -133,7 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!client) throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
     const { error: signInErr } = await client.auth.signInWithPassword({ email, password });
     if (signInErr) throw signInErr;
-    await loadSupabaseSession();
+    return await loadSupabaseSession();
   };
 
   const signUp = async (email: string, password: string, fullName: string) => {

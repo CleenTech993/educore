@@ -10,6 +10,7 @@ import { LandingPage } from "../modules/platform/pages/LandingPage";
 import { PlatformDashboardPage } from "../modules/platform/pages/PlatformDashboardPage";
 import { InstitutionDashboardPage } from "../modules/institutions/pages/InstitutionDashboardPage";
 import { InstitutionSetupPage } from "../modules/institutions/pages/InstitutionSetupPage";
+import { InstitutionWebsitePage } from "../modules/institutions/pages/InstitutionWebsitePage";
 import { AdmissionsPage } from "../modules/admissions/pages/AdmissionsPage";
 import { PublicAdmissionPortalPage } from "../modules/admissions/pages/PublicAdmissionPortalPage";
 import { StudentsPage } from "../modules/students/pages/StudentsPage";
@@ -45,6 +46,9 @@ function ProtectedRoute({ children, redirectPath }: { children: React.ReactNode;
   const { session, isLoading } = useAuth();
   if (isLoading) return <div className="p-8"><LoadingState message="Verifying multi-tenant session..." /></div>;
   if (!session) {
+    if (redirectPath === "/super-admin" || redirectPath === "/platform") {
+      return <Navigate to="/super-admin/login" replace />;
+    }
     const target = redirectPath ? `/login?next=${encodeURIComponent(redirectPath)}` : "/login";
     return <Navigate to={target} replace />;
   }
@@ -58,7 +62,13 @@ export function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<LandingPage />} />
-            <Route path="/login" element={<LoginPage />} />
+            <Route path="/login" element={<LoginPage portalKind="general" />} />
+            <Route path="/student-login" element={<LoginPage portalKind="student" />} />
+            <Route path="/admin-login" element={<LoginPage portalKind="admin" />} />
+            <Route path="/super-admin/login" element={<LoginPage portalKind="super_admin" />} />
+            <Route path="/i/:slug" element={<InstitutionWebsitePage />} />
+            <Route path="/i/:slug/student-login" element={<LoginPage portalKind="student" />} />
+            <Route path="/i/:slug/admin-login" element={<LoginPage portalKind="admin" />} />
             <Route path="/apply/:slug" element={<PublicAdmissionPortalPage />} />
 
             <Route

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -9,12 +9,15 @@ import {
   Building2,
   CheckCircle2,
   CreditCard,
+  ExternalLink,
   GraduationCap,
   Lock,
   ShieldCheck,
   Smartphone,
+  Users,
 } from "lucide-react";
 import { getAppEnvironment } from "../../../core/configuration/env";
+import { listActivePublicInstitutions } from "../../institutions/services/institutionWebsiteService";
 import {
   Badge,
   Button,
@@ -86,6 +89,12 @@ export function LandingPage() {
   const [submittedInfo, setSubmittedInfo] = useState<{ id: string; institution_name: string; proposed_code: string } | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  const institutionsQuery = useQuery({
+    queryKey: ["public-institutions-directory"],
+    queryFn: listActivePublicInstitutions,
+    enabled: env.isSupabaseConfigured,
+  });
+
   const form = useForm<OnboardingFormValues>({
     resolver: zodResolver(onboardingSchema),
     defaultValues: {
@@ -142,14 +151,19 @@ export function LandingPage() {
             <Link to="/apply/nairobi-tti" className="hover:text-blue-800 dark:hover:text-blue-400">Student Admissions</Link>
           </nav>
 
-          <div className="flex items-center gap-2">
-            <Link to="/super-admin">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/student-login">
               <Button variant="outline" size="sm">
-                <Lock className="h-3.5 w-3.5" /> Super Admin
+                <Users className="h-3.5 w-3.5" /> Student Login
               </Button>
             </Link>
-            <Link to="/login">
-              <Button size="sm">Sign In</Button>
+            <Link to="/admin-login">
+              <Button size="sm">Admin Login</Button>
+            </Link>
+            <Link to="/super-admin">
+              <Button variant="ghost" size="sm">
+                <Lock className="h-3.5 w-3.5" /> Super Admin
+              </Button>
             </Link>
           </div>
         </div>
@@ -283,6 +297,43 @@ export function LandingPage() {
           </div>
         </div>
       </section>
+
+      {/* Institution Websites Directory */}
+      {institutionsQuery.data && institutionsQuery.data.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-bold">Active Institution Websites &amp; Portals</h2>
+              <p className="text-xs text-slate-500">Each approved institution hosts its own customizable website, student login, and admin portal.</p>
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {institutionsQuery.data.map((inst) => (
+              <Card key={inst.id}>
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs font-semibold text-blue-800 dark:text-blue-400">{inst.code}</span>
+                    <Badge tone="info">{inst.education_model.toUpperCase()}</Badge>
+                  </div>
+                  <CardTitle className="text-sm">{inst.name}</CardTitle>
+                  <CardDescription>{inst.county ?? "Kenya"}</CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-wrap gap-2">
+                  <Link to={`/i/${inst.slug}`}>
+                    <Button size="sm" variant="outline"><ExternalLink className="h-3 w-3" /> School Website</Button>
+                  </Link>
+                  <Link to={`/i/${inst.slug}/student-login`}>
+                    <Button size="sm" variant="ghost">Student Portal</Button>
+                  </Link>
+                  <Link to={`/i/${inst.slug}/admin-login`}>
+                    <Button size="sm" variant="ghost">Admin Login</Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Institution Registration Form */}
       <section id="register" className="mx-auto max-w-4xl px-4 py-14 sm:px-6">

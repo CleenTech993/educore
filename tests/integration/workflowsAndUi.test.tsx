@@ -45,10 +45,41 @@ describe("Database Schema, RLS Migrations & UI Components Integration", () => {
     expect(workflowSql).toContain("check_timetable_conflicts");
 
     const superAdminSql = fs.readFileSync(path.join(migrationsDir, "0013_landing_superadmin_rls_and_seed.sql"), "utf8");
+    const websiteAndBootstrapSql = fs.readFileSync(path.join(migrationsDir, "0014_institution_website_and_superadmin_rpc.sql"), "utf8");
     const seedSql = fs.readFileSync(path.resolve(process.cwd(), "supabase/seed.sql"), "utf8");
     expect(superAdminSql).toContain("ochiengclinton993@gmail.com");
     expect(superAdminSql).toContain("institution_applications_public_insert");
+    expect(websiteAndBootstrapSql).toContain("bootstrap_super_admin_session");
+    expect(websiteAndBootstrapSql).toContain("website_config");
     expect(seedSql).toContain("ochiengclinton993@gmail.com");
+  });
+
+  it("renders separate Student Login and Institution Admin Login portals cleanly", () => {
+    const qc = new QueryClient();
+    const { unmount } = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <AuthProvider>
+            <LoginPage portalKind="student" />
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    expect(screen.getByText(/Student Portal Login/i)).toBeInTheDocument();
+    expect(screen.getByText(/Institution Admin Login/i)).toBeInTheDocument();
+    unmount();
+
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <AuthProvider>
+            <LoginPage portalKind="admin" />
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    expect(screen.getByText(/Institution Admin & Staff Login/i)).toBeInTheDocument();
+    expect(screen.getByText(/Student Login Portal/i)).toBeInTheDocument();
   });
 
   it("renders LandingPage with institution registration form and Super Admin portal link", () => {
@@ -67,14 +98,17 @@ describe("Database Schema, RLS Migrations & UI Components Integration", () => {
   });
 
   it("renders LoginPage honestly with configuration notice when Supabase env is unset", () => {
+    const qc = new QueryClient();
     render(
-      <MemoryRouter>
-        <AuthProvider>
-          <LoginPage />
-        </AuthProvider>
-      </MemoryRouter>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <AuthProvider>
+            <LoginPage />
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
     );
-    expect(screen.getByText(/EduCore IMS/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "EduCore IMS" })).toBeInTheDocument();
     expect(screen.getByText(/Backend Configuration Required/i)).toBeInTheDocument();
   });
 
