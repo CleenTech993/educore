@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Building2, CheckCircle2, CreditCard, LifeBuoy, ShieldAlert } from "lucide-react";
+import { Activity, Building2, CheckCircle2, CreditCard, ExternalLink, LifeBuoy, ShieldAlert } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
 import {
   Badge,
@@ -21,6 +22,7 @@ import {
   fetchPlatformOverview,
   grantAuditedSupportAccess,
   provisionInstitutionFromApplication,
+  rejectInstitutionApplication,
   updateInstitutionLifecycleStatus,
   type InstitutionApplicationRow,
   type PlatformInstitutionRow,
@@ -30,6 +32,7 @@ export function PlatformDashboardPage() {
   const { session, reloadSession } = useAuth();
   const queryClient = useQueryClient();
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [supportTenantId, setSupportTenantId] = useState("");
   const [supportTicketRef, setSupportTicketRef] = useState("");
   const [supportReason, setSupportReason] = useState("");
@@ -43,8 +46,25 @@ export function PlatformDashboardPage() {
   const provisionMutation = useMutation({
     mutationFn: provisionInstitutionFromApplication,
     onSuccess: () => {
-      setFeedback("Institution provisioned with default roles, campus, and subscription entitlements.");
+      setActionError(null);
+      setFeedback("Institution approved & provisioned with default roles, campus, website, and module entitlements.");
       void queryClient.invalidateQueries({ queryKey: ["platform-overview"] });
+    },
+    onError: (err) => {
+      setFeedback(null);
+      setActionError(err instanceof Error ? err.message : "Failed to provision institution.");
+    },
+  });
+
+  const rejectMutation = useMutation({
+    mutationFn: (id: string) => rejectInstitutionApplication(id),
+    onSuccess: () => {
+      setActionError(null);
+      setFeedback("Institution application marked as rejected.");
+      void queryClient.invalidateQueries({ queryKey: ["platform-overview"] });
+    },
+    onError: (err) => {
+      setActionError(err instanceof Error ? err.message : "Failed to reject application.");
     },
   });
 
@@ -52,8 +72,12 @@ export function PlatformDashboardPage() {
     mutationFn: ({ id, status }: { id: string; status: "active" | "suspended" }) =>
       updateInstitutionLifecycleStatus(id, status),
     onSuccess: () => {
+      setActionError(null);
       setFeedback("Institution lifecycle status updated.");
       void queryClient.invalidateQueries({ queryKey: ["platform-overview"] });
+    },
+    onError: (err) => {
+      setActionError(err instanceof Error ? err.message : "Failed to update institution status.");
     },
   });
 
@@ -67,9 +91,13 @@ export function PlatformDashboardPage() {
         hoursValid: 4,
       }),
     onSuccess: () => {
+      setActionError(null);
       setFeedback("Time-boxed 4-hour audited support grant issued.");
       setSupportTicketRef("");
       setSupportReason("");
+    },
+    onError: (err) => {
+      setActionError(err instanceof Error ? err.message : "Failed to issue support access grant.");
     },
   });
 
@@ -121,24 +149,30 @@ export function PlatformDashboardPage() {
     },
     {
       key: "actions",
-      header: "Lifecycle",
-      render: (r) =>
-        r.status === "active" ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => statusMutation.mutate({ id: r.id, status: "suspended" })}
-          >
-            Suspend
-          </Button>
-        ) : (
-          <Button
-            size="sm"
-            onClick={() => statusMutation.mutate({ id: r.id, status: "active" })}
-          >
-            Activate
-          </Button>
-        ),
+      header: "Lifecycle & Site",
+      render: (r) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {r.status === "active" ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => statusMutation.mutate({ id: r.id, status: "suspended" })}
+            >
+              Suspend
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              onClick={() => statusMutation.mutate({ id: r.id, status: "active" })}
+            >
+              Activate
+            </Button>
+          )}
+          <Link to={`/i/${r.slug}`} target="_blank">
+            <Button size="sm" variant="ghost"><ExternalLink className="h-3.5 w-3.5" /></Button>
+          </Link>
+        </div>
+      ),
     },
   ];
 
@@ -146,18 +180,33 @@ export function PlatformDashboardPage() {
     { key: "name", header: "Applicant Institution", render: (a) => a.institution_name },
     { key: "code", header: "Proposed Code", render: (a) => <span className="font-mono">{a.proposed_code}</span> },
     { key: "plan", header: "Plan", render: (a) => <Badge tone="info">{a.requested_plan_code}</Badge> },
-    { key: "status", header: "Status", render: (a) => <Badge tone={a.status === "approved" ? "success" : "warning"}>{a.status}</Badge> },
+    {
+      key: "status",
+      header: "Status",
+      render: (a) => (
+        <Badge tone={a.status === "approved" ? "success" : a.status === "rejected" ? "danger" : "warning"}>
+          {a.status}
+        </Badge>
+      ),
+    },
     { key: "date", header: "Submitted", render: (a) => formatDateKe(a.created_at) },
     {
       key: "action",
       header: "Provision",
       render: (a) =>
-        a.status !== "approved" ? (
-          <Button size="sm" onClick={() => provisionMutation.mutate(a)} disabled={provisionMutation.isPending}>
-            Approve & Provision
-          </Button>
+        a.status === "approved" ? (
+          <span className="text-xs font-medium text-emerald-700">Provisioned</span>
+        ) : a.status === "rejected" ? (
+          <span className="text-xs text-red-600">Rejected</span>
         ) : (
-          <span className="text-xs text-emerald-700">Provisioned</span>
+          <div className="flex flex-wrap gap-1.5">
+            <Button size="sm" onClick={() => provisionMutation.mutate(a)} disabled={provisionMutation.isPending}>
+              {provisionMutation.isPending ? "Provisioning..." : "Approve & Provision"}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => rejectMutation.mutate(a.id)} disabled={rejectMutation.isPending}>
+              Reject
+            </Button>
+          </div>
         ),
     },
   ];
@@ -172,6 +221,7 @@ export function PlatformDashboardPage() {
       </div>
 
       {feedback && <SuccessBanner message={feedback} />}
+      {actionError && <ErrorState title="Platform Action Failed" error={actionError} />}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard title="Total Institutions" value={data.stats.totalInstitutions} subtitle={`${data.stats.activeInstitutions} active`} icon={<Building2 className="h-4 w-4" />} />

@@ -123,41 +123,97 @@ export async function submitInstitutionOnboardingApplication(
   input: InstitutionOnboardingInput
 ): Promise<{ id: string; institution_name: string; proposed_code: string }> {
   const client = getSupabaseClient();
-  const { data, error } = await client
-    .from("institution_applications")
-    .insert({
-      ...input,
-      proposed_code: input.proposed_code.toUpperCase().trim(),
-      proposed_slug: input.proposed_slug.toLowerCase().trim(),
-      status: "pending",
-    })
-    .select("id, institution_name, proposed_code")
-    .single();
+  const normalizedCode = input.proposed_code.toUpperCase().trim();
+  const normalizedSlug = input.proposed_slug.toLowerCase().trim();
+
+  // Prefer SECURITY DEFINER RPC so anonymous visitors do not hit INSERT+SELECT RLS conflicts
+  const { data: rpcData, error: rpcError } = await client.rpc("submit_institution_onboarding", {
+    p_institution_name: input.institution_name.trim(),
+    p_proposed_code: normalizedCode,
+    p_proposed_slug: normalizedSlug,
+    p_education_model: input.education_model,
+    p_county: input.county.trim(),
+    p_contact_name: input.contact_name.trim(),
+    p_contact_email: input.contact_email.trim().toLowerCase(),
+    p_contact_phone: input.contact_phone.trim(),
+    p_requested_plan_code: input.requested_plan_code,
+    p_tvet_registration_no: input.tvet_registration_no?.trim() || null,
+  });
+
+  if (!rpcError && rpcData) {
+    return rpcData as { id: string; institution_name: string; proposed_code: string };
+  }
+
+  // Fallback to direct INSERT without .select() (avoids requiring public SELECT policy)
+  const generatedId = crypto.randomUUID();
+  const { error } = await client.from("institution_applications").insert({
+    id: generatedId,
+    ...input,
+    proposed_code: normalizedCode,
+    proposed_slug: normalizedSlug,
+    status: "pending",
+  });
 
   if (error) throw new Error(error.message);
-  return data;
+  return {
+    id: generatedId,
+    institution_name: input.institution_name.trim(),
+    proposed_code: normalizedCode,
+  };
 }
 
 export async function provisionInstitutionFromApplication(app: InstitutionApplicationRow): Promise<void> {
   const client = getSupabaseClient();
-  const { error } = await client.functions.invoke("tenant-provision", {
-    body: {
-      code: app.proposed_code,
-      slug: app.proposed_slug,
-      name: app.institution_name,
-      education_model: app.education_model,
-      email: app.contact_email,
-      phone: app.contact_phone,
-      county: app.county,
-      plan_code: app.requested_plan_code,
-    },
-  });
-  if (error) throw new Error(error.message);
 
-  await client
+  // Execute transactional PostgreSQL RPC first (works without separate Edge Function deployment)
+  const { error: rpcError } = await client.rpc("approve_and_provision_institution", {
+    p_application_id: app.id,
+  });
+
+  if (!rpcError) return;
+
+  // Fallback to Edge Function only if RPC is not yet deployed
+  if (rpcError.message.includes("approve_and_provision_institution")) {
+    const { data, error } = await client.functions.invoke("tenant-provision", {
+      body: {
+        code: app.proposed_code,
+        slug: app.proposed_slug,
+        name: app.institution_name,
+        education_model: app.education_model,
+        email: app.contact_email,
+        phone: app.contact_phone,
+        county: app.county,
+        plan_code: app.requested_plan_code,
+      },
+    });
+    if (error) {
+      throw new Error(
+        `Provisioning failed. Apply migration 0016_provision_institution_rpc.sql in Supabase SQL Editor. (${error.message})`
+      );
+    }
+    if (data?.error) throw new Error(String(data.error));
+
+    await client
+      .from("institution_applications")
+      .update({ status: "approved", reviewed_at: new Date().toISOString() })
+      .eq("id", app.id);
+    return;
+  }
+
+  throw new Error(rpcError.message);
+}
+
+export async function rejectInstitutionApplication(applicationId: string, reason?: string): Promise<void> {
+  const client = getSupabaseClient();
+  const { error } = await client
     .from("institution_applications")
-    .update({ status: "approved", reviewed_at: new Date().toISOString() })
-    .eq("id", app.id);
+    .update({
+      status: "rejected",
+      review_notes: reason ?? "Rejected by Platform Super Admin",
+      reviewed_at: new Date().toISOString(),
+    })
+    .eq("id", applicationId);
+  if (error) throw new Error(error.message);
 }
 
 export async function updateInstitutionLifecycleStatus(

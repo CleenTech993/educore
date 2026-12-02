@@ -85,16 +85,15 @@ export async function submitOnlineApplication(
   assertTenantContext(input.tenant_id);
   const client = getSupabaseClient();
   const application_number = generateApplicationNumber(instCode);
+  const generatedId = crypto.randomUUID();
 
-  const { data, error } = await client
-    .from("admission_applications")
-    .insert({
-      ...input,
-      application_number,
-      status: "submitted",
-    })
-    .select()
-    .single();
+  // Insert without chaining .select() so anonymous applicants do not require SELECT RLS
+  const { error } = await client.from("admission_applications").insert({
+    id: generatedId,
+    ...input,
+    application_number,
+    status: "submitted",
+  });
 
   if (error) {
     if (error.message.includes("idx_unique_applicant_intake_id")) {
@@ -102,7 +101,37 @@ export async function submitOnlineApplication(
     }
     throw new Error(error.message);
   }
-  return data as AdmissionApplicationRow;
+
+  return {
+    id: generatedId,
+    tenant_id: input.tenant_id,
+    intake_id: input.intake_id,
+    application_number,
+    first_name: input.first_name,
+    middle_name: input.middle_name ?? null,
+    last_name: input.last_name,
+    gender: input.gender,
+    date_of_birth: input.date_of_birth,
+    national_id_or_birth_cert: input.national_id_or_birth_cert,
+    email: input.email,
+    phone: input.phone,
+    county: input.county,
+    guardian_name: input.guardian_name,
+    guardian_phone: input.guardian_phone,
+    guardian_relationship: input.guardian_relationship,
+    previous_school: input.previous_school ?? null,
+    kcse_index_number: input.kcse_index_number ?? null,
+    kcse_year: input.kcse_year ?? null,
+    kcse_mean_grade: input.kcse_mean_grade ?? null,
+    first_choice_programme_id: input.first_choice_programme_id,
+    second_choice_programme_id: input.second_choice_programme_id ?? null,
+    admitted_programme_id: null,
+    application_fee_kes: 0,
+    application_fee_paid: false,
+    status: "submitted",
+    departmental_review_status: "pending",
+    submitted_at: new Date().toISOString(),
+  };
 }
 
 export async function updateApplicationWorkflowStatus(
