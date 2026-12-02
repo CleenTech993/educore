@@ -1,10 +1,9 @@
-import React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AuthProvider, useAuth } from "../core/auth/AuthContext";
+import { AuthProvider } from "../core/auth/AuthContext";
 import { LoginPage } from "../core/auth/LoginPage";
+import { ProtectedRoute } from "../core/auth/ProtectedRoute";
 import { AppShell } from "../shared/layouts/AppShell";
-import { LoadingState } from "../shared/components/PageStates";
 
 import { LandingPage } from "../modules/platform/pages/LandingPage";
 import { PlatformDashboardPage } from "../modules/platform/pages/PlatformDashboardPage";
@@ -41,19 +40,6 @@ const queryClient = new QueryClient({
     },
   },
 });
-
-function ProtectedRoute({ children, redirectPath }: { children: React.ReactNode; redirectPath?: string }) {
-  const { session, isLoading } = useAuth();
-  if (isLoading) return <div className="p-8"><LoadingState message="Verifying multi-tenant session..." /></div>;
-  if (!session) {
-    if (redirectPath === "/super-admin" || redirectPath === "/platform") {
-      return <Navigate to="/super-admin/login" replace />;
-    }
-    const target = redirectPath ? `/login?next=${encodeURIComponent(redirectPath)}` : "/login";
-    return <Navigate to={target} replace />;
-  }
-  return <>{children}</>;
-}
 
 export function App() {
   return (

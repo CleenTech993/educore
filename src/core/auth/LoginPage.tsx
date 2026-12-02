@@ -3,6 +3,7 @@ import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, ArrowLeft, Building2, GraduationCap, Lock, Server, Shield, UserPlus } from "lucide-react";
 import { useAuth } from "./AuthContext";
+import { getAuthenticatedHomePath } from "./authRouting";
 import { getAppEnvironment } from "../configuration/env";
 import { tryGetSupabaseClient } from "../configuration/supabaseClient";
 import { fetchPublicInstitutionWebsite } from "../../modules/institutions/services/institutionWebsiteService";
@@ -47,31 +48,24 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
   if (session) {
     const activeRole = session.activeMembership?.roleCode;
     if (resolvedKind === "super_admin") {
-      return <Navigate to="/super-admin" replace />;
+      return <Navigate to={session.isPlatformSuperAdmin ? "/super-admin" : getAuthenticatedHomePath(session)} replace />;
     }
     if (resolvedKind === "student") {
-      if (activeRole && activeRole !== "student" && activeRole !== "guardian") {
-        // Admin/staff signed in on student login portal: offer clean guidance
-      } else {
+      if (activeRole === "student" || activeRole === "guardian") {
         return <Navigate to={activeRole === "guardian" ? "/app/guardian-portal" : "/app/student-portal"} replace />;
       }
+      return <Navigate to={getAuthenticatedHomePath(session)} replace />;
     }
     if (resolvedKind === "admin") {
-      if (activeRole === "student" || activeRole === "guardian") {
-        // Student must use student login portal
-      } else {
+      if (activeRole && activeRole !== "student" && activeRole !== "guardian") {
         return <Navigate to={activeRole === "trainer" ? "/app/trainer-portal" : "/app/dashboard"} replace />;
       }
+      return <Navigate to={getAuthenticatedHomePath(session)} replace />;
     }
     if (nextPath && (nextPath.startsWith("/super-admin") || nextPath.startsWith("/platform") || nextPath.startsWith("/app"))) {
       return <Navigate to={nextPath} replace />;
     }
-    if (session.isPlatformSuperAdmin && !session.activeMembership) {
-      return <Navigate to="/super-admin" replace />;
-    }
-    if (activeRole === "student") return <Navigate to="/app/student-portal" replace />;
-    if (activeRole === "guardian") return <Navigate to="/app/guardian-portal" replace />;
-    return <Navigate to="/app/dashboard" replace />;
+    return <Navigate to={getAuthenticatedHomePath(session)} replace />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -83,14 +77,23 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
       if (mode === "signin") {
         const newSession = await signIn(email, password);
         const roleCode = newSession?.activeMembership?.roleCode;
-        if (resolvedKind === "admin" && (roleCode === "student" || roleCode === "guardian")) {
+        if (resolvedKind === "super_admin" && !newSession?.isPlatformSuperAdmin) {
           await signOut();
-          setError("Students and Guardians must sign in via the Student Login Portal (/student-login).");
+          setError("This account is not authorized for the Platform Super Admin Console.");
           return;
         }
-        if (resolvedKind === "student" && roleCode && roleCode !== "student" && roleCode !== "guardian") {
+        if (resolvedKind === "admin" && (!roleCode || roleCode === "student" || roleCode === "guardian")) {
           await signOut();
-          setError("Staff and Administrators must sign in via the Institution Admin Login (/admin-login).");
+          setError(roleCode
+            ? "Students and Guardians must sign in via the Student Login Portal (/student-login)."
+            : "No active institution membership was found for this account.");
+          return;
+        }
+        if (resolvedKind === "student" && roleCode !== "student" && roleCode !== "guardian") {
+          await signOut();
+          setError(roleCode
+            ? "Staff and Administrators must sign in via the Institution Admin Login (/admin-login)."
+            : "No active student or guardian membership was found for this account.");
           return;
         }
       } else {

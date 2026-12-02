@@ -38,7 +38,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsLoading(true);
       setError(null);
       const { data: authData, error: authErr } = await client.auth.getUser();
-      if (authErr || !authData.user) {
+      if (authErr) throw authErr;
+      if (!authData.user) {
         setSession(null);
         return null;
       }
@@ -52,7 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         rpcSuperAdmin = Boolean((bootstrapData as { is_platform_super_admin?: boolean }).is_platform_super_admin);
       }
 
-      const [{ data: profile }, { data: platformAdmin }, { data: membershipRows }] = await Promise.all([
+      const [profileResult, platformAdminResult, membershipsResult] = await Promise.all([
         client.from("user_profiles").select("*").eq("id", user.id).maybeSingle(),
         client.from("platform_admins").select("id, is_active").eq("user_id", user.id).maybeSingle(),
         client
@@ -66,6 +67,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           .eq("user_id", user.id)
           .eq("status", "active"),
       ]);
+      const queryError = profileResult.error ?? platformAdminResult.error ?? membershipsResult.error;
+      if (queryError) throw queryError;
+
+      const { data: profile } = profileResult;
+      const { data: platformAdmin } = platformAdminResult;
+      const { data: membershipRows } = membershipsResult;
 
       const memberships: TenantMembership[] = (membershipRows ?? []).map((row: Record<string, unknown>) => {
         const inst = row.institution as Record<string, unknown>;
@@ -128,6 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(builtSession);
       return builtSession;
     } catch (err) {
+      setSession(null);
       setError(err instanceof Error ? err.message : "Failed to initialize session");
       return null;
     } finally {
@@ -144,7 +152,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!client) throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
     const { error: signInErr } = await client.auth.signInWithPassword({ email, password });
     if (signInErr) throw signInErr;
-    return await loadSupabaseSession();
+    const verifiedSession = await loadSupabaseSession();
+    if (!verifiedSession) {
+      await client.auth.signOut();
+      throw new Error("Unable to verify this account's access. Check your account status or contact your institution.");
+    }
+    return verifiedSession;
   };
 
   const signUp = async (email: string, password: string, fullName: string) => {
