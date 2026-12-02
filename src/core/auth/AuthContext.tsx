@@ -61,8 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           .select(`
             id, tenant_id, user_id, status, is_default, scoped_campus_id, scoped_department_id,
             role:tenant_roles(code, name),
-            institution:institutions(*),
-            entitlements:tenant_module_entitlements(module_code, is_enabled)
+            institution:institutions(*)
           `)
           .eq("user_id", user.id)
           .eq("status", "active"),
@@ -73,11 +72,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { data: profile } = profileResult;
       const { data: platformAdmin } = platformAdminResult;
       const { data: membershipRows } = membershipsResult;
+      const tenantIds = [...new Set((membershipRows ?? []).map((row: Record<string, unknown>) => String(row.tenant_id)))];
+      let entitlementsByTenant = new Map<string, Array<{ module_code: ModuleCode; is_enabled: boolean }>>();
+
+      if (tenantIds.length > 0) {
+        const { data: entitlementRows, error: entitlementError } = await client
+          .from("tenant_module_entitlements")
+          .select("tenant_id, module_code, is_enabled")
+          .in("tenant_id", tenantIds);
+        if (entitlementError) throw entitlementError;
+
+        entitlementsByTenant = new Map();
+        for (const entitlement of entitlementRows ?? []) {
+          const tenantId = String(entitlement.tenant_id);
+          const tenantEntitlements = entitlementsByTenant.get(tenantId) ?? [];
+          tenantEntitlements.push({
+            module_code: entitlement.module_code as ModuleCode,
+            is_enabled: Boolean(entitlement.is_enabled),
+          });
+          entitlementsByTenant.set(tenantId, tenantEntitlements);
+        }
+      }
 
       const memberships: TenantMembership[] = (membershipRows ?? []).map((row: Record<string, unknown>) => {
         const inst = row.institution as Record<string, unknown>;
         const role = row.role as { code: string; name: string };
-        const ents = (row.entitlements as Array<{ module_code: ModuleCode; is_enabled: boolean }>) ?? [];
+        const ents = entitlementsByTenant.get(String(row.tenant_id)) ?? [];
 
         return {
           id: String(row.id),
