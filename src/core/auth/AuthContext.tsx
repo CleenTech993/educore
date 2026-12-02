@@ -1,0 +1,181 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import type { ModuleCode, TenantMembership, UserSessionContext } from "../tenancy/types";
+import { applyInstitutionTheme, isModuleEnabled, switchInstitutionSession } from "../tenancy/tenantService";
+import { hasPermission, type PermissionCode } from "../permissions/permissions";
+import { getAppEnvironment } from "../configuration/env";
+import { tryGetSupabaseClient } from "../configuration/supabaseClient";
+
+interface AuthContextValue {
+  session: UserSessionContext | null;
+  isLoading: boolean;
+  error: string | null;
+  isConfigured: boolean;
+  signIn: (email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  switchInstitution: (tenantId: string) => Promise<void>;
+  can: (permission: PermissionCode) => boolean;
+  moduleActive: (moduleCode: ModuleCode) => boolean;
+  reloadSession: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const env = getAppEnvironment();
+  const [session, setSession] = useState<UserSessionContext | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadSupabaseSession = useCallback(async () => {
+    const client = tryGetSupabaseClient();
+    if (!client) {
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      setError(null);
+      const { data: authData, error: authErr } = await client.auth.getUser();
+      if (authErr || !authData.user) {
+        setSession(null);
+        return;
+      }
+
+      const user = authData.user;
+      const [{ data: profile }, { data: platformAdmin }, { data: membershipRows }] = await Promise.all([
+        client.from("user_profiles").select("*").eq("id", user.id).single(),
+        client.from("platform_admins").select("id, is_active").eq("user_id", user.id).maybeSingle(),
+        client
+          .from("tenant_memberships")
+          .select(`
+            id, tenant_id, user_id, status, is_default, scoped_campus_id, scoped_department_id,
+            role:tenant_roles(code, name),
+            institution:institutions(*),
+            entitlements:tenant_module_entitlements(module_code, is_enabled)
+          `)
+          .eq("user_id", user.id)
+          .eq("status", "active"),
+      ]);
+
+      const memberships: TenantMembership[] = (membershipRows ?? []).map((row: Record<string, unknown>) => {
+        const inst = row.institution as Record<string, unknown>;
+        const role = row.role as { code: string; name: string };
+        const ents = (row.entitlements as Array<{ module_code: ModuleCode; is_enabled: boolean }>) ?? [];
+
+        return {
+          id: String(row.id),
+          tenantId: String(row.tenant_id),
+          userId: String(row.user_id),
+          roleCode: role?.code ?? "staff",
+          roleName: role?.name ?? "Staff",
+          permissions: role?.code === "principal" || role?.code === "deputy_principal" ? ["*"] : [],
+          status: row.status as TenantMembership["status"],
+          isDefault: Boolean(row.is_default),
+          scopedCampusId: row.scoped_campus_id ? String(row.scoped_campus_id) : undefined,
+          scopedDepartmentId: row.scoped_department_id ? String(row.scoped_department_id) : undefined,
+          enabledModules: ents.filter((e) => e.is_enabled).map((e) => e.module_code),
+          subscriptionStatus: "active",
+          institution: {
+            id: String(inst.id),
+            code: String(inst.code),
+            slug: String(inst.slug),
+            name: String(inst.name),
+            shortName: String(inst.short_name ?? inst.code),
+            educationModel: inst.education_model as TenantMembership["institution"]["educationModel"],
+            status: inst.status as TenantMembership["institution"]["status"],
+            email: String(inst.email),
+            phone: String(inst.phone),
+            county: String(inst.county ?? ""),
+            admissionNumberTemplate: String(inst.admission_number_template),
+            branding: {
+              logoUrl: inst.logo_url ? String(inst.logo_url) : undefined,
+              primaryColor: String(inst.primary_color ?? "#1E3A8A"),
+              secondaryColor: String(inst.secondary_color ?? "#0F172A"),
+              accentColor: String(inst.accent_color ?? "#0284C7"),
+            },
+          },
+        };
+      });
+
+      const activeId =
+        (profile?.active_tenant_id as string | null) ??
+        memberships.find((m) => m.isDefault)?.tenantId ??
+        memberships[0]?.tenantId ??
+        null;
+
+      const activeMembership = memberships.find((m) => m.tenantId === activeId) ?? null;
+      applyInstitutionTheme(activeMembership);
+
+      setSession({
+        userId: user.id,
+        email: user.email ?? "",
+        fullName: String(profile?.full_name ?? user.email ?? "User"),
+        isPlatformSuperAdmin: Boolean(platformAdmin?.is_active),
+        memberships,
+        activeTenantId: activeId,
+        activeMembership,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to initialize session");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSupabaseSession();
+  }, [loadSupabaseSession]);
+
+  const signIn = async (email: string, password: string) => {
+    const client = tryGetSupabaseClient();
+    if (!client) throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
+    const { error: signInErr } = await client.auth.signInWithPassword({ email, password });
+    if (signInErr) throw signInErr;
+    await loadSupabaseSession();
+  };
+
+  const signOut = async () => {
+    const client = tryGetSupabaseClient();
+    if (client) await client.auth.signOut();
+    setSession(null);
+  };
+
+  const switchInstitution = async (tenantId: string) => {
+    if (!session) throw new Error("No active user session");
+    const updated = await switchInstitutionSession(session, tenantId);
+    applyInstitutionTheme(updated.activeMembership);
+    setSession(updated);
+  };
+
+  const can = (permission: PermissionCode) =>
+    hasPermission(session?.activeMembership ?? null, permission);
+
+  const moduleActive = (moduleCode: ModuleCode) =>
+    isModuleEnabled(session?.activeMembership ?? null, moduleCode);
+
+  return (
+    <AuthContext.Provider
+      value={{
+        session,
+        isLoading,
+        error,
+        isConfigured: env.isSupabaseConfigured,
+        signIn,
+        signOut,
+        switchInstitution,
+        can,
+        moduleActive,
+        reloadSession: loadSupabaseSession,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
+  return ctx;
+}

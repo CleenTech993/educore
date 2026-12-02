@@ -1,0 +1,22 @@
+# EduCore IMS — Deployment & Integration Setup
+
+## 1. Environment Variables
+Copy `.env.example` to `.env` and populate:
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (Public client keys)
+- Server-side Edge Function secrets (via `supabase secrets set`):
+  - `MPESA_ENVIRONMENT`, `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE`, `MPESA_PASSKEY`, `MPESA_CALLBACK_SECRET`
+  - `AFRICASTALKING_API_KEY`, `AFRICASTALKING_USERNAME`
+  - `RESEND_API_KEY`, `EMAIL_FROM`
+  - `DOCUMENT_VERIFICATION_SECRET`
+
+## 2. Cloud SaaS Deployment (Supabase + Vercel)
+1. Apply migrations in order (`supabase/migrations/0001` through `0012`).
+2. Seed development tenants if needed (`supabase/seed.sql` — never in production).
+3. Deploy Edge Functions (`supabase/functions/*`).
+4. Deploy frontend to Vercel:
+   - [vercel.json](../../vercel.json) is preconfigured for Vite (`npm run build`, output `dist/`) with SPA rewrites and security headers.
+   - Set `VITE_DEPLOYMENT_MODE=cloud`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` in Vercel Project → Settings → Environment Variables.
+   - Deploy via GitHub integration or `npx vercel --prod`.
+
+## 3. Self-Hosted Institutional Deployment (Docker)
+Run `docker compose up -d` using `docker-compose.yml` (`VITE_DEPLOYMENT_MODE=self_hosted`). Migrations in `supabase/migrations/` initialize the PostgreSQL schema automatically on first boot.

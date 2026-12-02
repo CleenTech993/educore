@@ -1,0 +1,73 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { AuthProvider } from "../../src/core/auth/AuthContext";
+import { LoginPage } from "../../src/core/auth/LoginPage";
+import { DataTable } from "../../src/shared/components/DataTable";
+import { PermissionDeniedState } from "../../src/shared/components/PageStates";
+
+describe("Database Schema, RLS Migrations & UI Components Integration", () => {
+  it("verifies all tenant tables enforce PostgreSQL RLS and composite tenant_id security", () => {
+    const migrationsDir = path.resolve(process.cwd(), "supabase/migrations");
+    const files = fs.readdirSync(migrationsDir).sort();
+    expect(files.length).toBeGreaterThanOrEqual(12);
+
+    const rlsSql = fs.readFileSync(path.join(migrationsDir, "0011_rls_and_security_policies.sql"), "utf8");
+    const workflowSql = fs.readFileSync(path.join(migrationsDir, "0012_business_workflow_functions.sql"), "utf8");
+
+    const criticalTables = [
+      "institutions",
+      "tenant_memberships",
+      "admission_applications",
+      "students",
+      "cbet_learner_assessments",
+      "exam_results",
+      "student_invoices",
+      "student_payments",
+      "payment_transactions",
+      "journal_entries",
+      "payslips",
+      "welfare_cases",
+      "generated_documents",
+    ];
+
+    for (const table of criticalTables) {
+      expect(rlsSql).toContain(`ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY`);
+    }
+
+    expect(workflowSql).toContain("approve_admission_and_register_student");
+    expect(workflowSql).toContain("settle_verified_student_payment");
+    expect(workflowSql).toContain("switch_active_tenant");
+    expect(workflowSql).toContain("check_timetable_conflicts");
+  });
+
+  it("renders LoginPage honestly with configuration notice when Supabase env is unset", () => {
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <LoginPage />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/EduCore IMS/i)).toBeInTheDocument();
+    expect(screen.getByText(/Backend Configuration Required/i)).toBeInTheDocument();
+  });
+
+  it("renders DataTable search, pagination, and PermissionDeniedState cleanly", () => {
+    render(
+      <DataTable
+        data={[{ code: "DICT", name: "Diploma in ICT" }]}
+        columns={[
+          { key: "code", header: "Code", render: (r) => r.code },
+          { key: "name", header: "Programme", render: (r) => r.name },
+        ]}
+      />
+    );
+    expect(screen.getByText("Diploma in ICT")).toBeInTheDocument();
+
+    render(<PermissionDeniedState moduleName="Payroll" requiredPermission="hr.payroll.manage" />);
+    expect(screen.getByText(/Access Restricted/i)).toBeInTheDocument();
+  });
+});

@@ -1,0 +1,31 @@
+# EduCore IMS — Self-Hosted Institutional Deployment Stack
+# Usage: cp .env.example .env && docker compose up -d
+services:
+  educore-web:
+    build:
+      context: .
+      args:
+        VITE_DEPLOYMENT_MODE: ${VITE_DEPLOYMENT_MODE:-self_hosted}
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-http://localhost:8000}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
+    ports:
+      - "3000:80"
+    depends_on:
+      - educore-db
+    restart: unless-stopped
+
+  educore-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: educore
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-in-production}
+    ports:
+      - "5432:5432"
+    volumes:
+      - educore_pgdata:/var/lib/postgresql/data
+      - ./supabase/migrations:/docker-entrypoint-initdb.d:ro
+    restart: unless-stopped
+
+volumes:
+  educore_pgdata:

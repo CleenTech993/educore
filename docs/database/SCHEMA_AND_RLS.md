@@ -1,0 +1,15 @@
+# EduCore IMS — Database Schema & Row Level Security
+
+## Migration Groups (`supabase/migrations/`)
+1. `0001_extensions_and_enums.sql` — UUID/pgcrypto extensions, `app_security` schema, domain enums.
+2. `0002_tenancy_rbac_audit.sql` — `institutions`, `user_profiles`, `platform_admins`, `platform_support_access_grants`, `tenant_roles`, `tenant_memberships`, immutable `audit_logs`.
+3. `0003_subscriptions_and_platform.sql` — `subscription_plans`, `tenant_subscriptions`, `tenant_module_entitlements`, `subscription_invoices`, `self_hosted_licenses`, `support_tickets`.
+4. `0004_institution_structure_academics.sql` — `campuses`, `departments`, `facilities`, `academic_years`, `academic_terms`, `intakes`, `assessment_bodies`, `programmes`, `curriculum_versions`, `units`, `class_cohorts`.
+5. `0005_admissions_and_students.sql` — `admission_applications`, `students`, `student_status_history`, `student_term_registrations`, `student_unit_registrations`.
+6. `0006_cbet_and_examinations.sql` — `cbet_occupational_standards`, `cbet_units_of_competency`, `cbet_elements`, `cbet_learner_assessments`, `exam_sessions`, `exam_results`, `exam_result_history`.
+7. `0007_finance_mpesa_accounting.sql` — `fee_structures`, `student_invoices`, `payment_provider_configs`, `payment_transactions` (idempotent), `student_payments`, `chart_of_accounts`, `journal_entries`, `journal_lines`.
+8. `0008_hr_timetable_attendance.sql` — `staff_profiles`, `trainer_unit_allocations`, `leave_requests`, `payroll_runs`, `payslips`, `timetable_slots`, `attendance_sessions`, `attendance_records`, `learning_materials`, `assignments`.
+9. `0009_hostel_library_attachment_inventory_welfare.sql` — Hostels (unique active bed allocation index), Library, Industrial Attachment, Inventory/Procurement, Confidential Welfare Cases.
+10. `0010_communication_graduation_alumni_documents.sql` — `guardian_student_links`, `announcements`, `notifications_queue`, `generated_documents`, `student_clearances`, `graduation_candidates`, `alumni_profiles`.
+11. `0011_rls_and_security_policies.sql` — `SECURITY DEFINER` helpers and strict RLS across every tenant-owned table.
+12. `0012_business_workflow_functions.sql` — Transactional PL/pgSQL RPCs for tenant switching, atomic enrollment, idempotent M-Pesa settlement, and timetable conflict checks.

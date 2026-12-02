@@ -1,0 +1,110 @@
+import React from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AuthProvider, useAuth } from "../core/auth/AuthContext";
+import { LoginPage } from "../core/auth/LoginPage";
+import { AppShell } from "../shared/layouts/AppShell";
+import { LoadingState } from "../shared/components/PageStates";
+
+import { PlatformDashboardPage } from "../modules/platform/pages/PlatformDashboardPage";
+import { InstitutionDashboardPage } from "../modules/institutions/pages/InstitutionDashboardPage";
+import { InstitutionSetupPage } from "../modules/institutions/pages/InstitutionSetupPage";
+import { AdmissionsPage } from "../modules/admissions/pages/AdmissionsPage";
+import { PublicAdmissionPortalPage } from "../modules/admissions/pages/PublicAdmissionPortalPage";
+import { StudentsPage } from "../modules/students/pages/StudentsPage";
+import { AcademicsPage } from "../modules/academics/pages/AcademicsPage";
+import { CbetPage } from "../modules/cbet/pages/CbetPage";
+import { ExaminationsPage } from "../modules/examinations/pages/ExaminationsPage";
+import { FinancePage } from "../modules/finance/pages/FinancePage";
+import { HrPage } from "../modules/hr/pages/HrPage";
+import { TimetablePage } from "../modules/timetable/pages/TimetablePage";
+import { AttendancePage } from "../modules/attendance/pages/AttendancePage";
+import { AccommodationPage } from "../modules/accommodation/pages/AccommodationPage";
+import { LibraryPage } from "../modules/library/pages/LibraryPage";
+import { AttachmentPage } from "../modules/attachment/pages/AttachmentPage";
+import { InventoryProcurementPage } from "../modules/inventory/pages/InventoryProcurementPage";
+import { WelfarePage } from "../modules/welfare/pages/WelfarePage";
+import { CommunicationPage } from "../modules/communication/pages/CommunicationPage";
+import { GraduationAlumniPage } from "../modules/graduation/pages/GraduationAlumniPage";
+import { ReportsPage } from "../modules/reports/pages/ReportsPage";
+import { StudentPortalPage } from "../modules/student-portal/pages/StudentPortalPage";
+import { TrainerPortalPage } from "../modules/trainer-portal/pages/TrainerPortalPage";
+import { GuardianPortalPage } from "../modules/guardian-portal/pages/GuardianPortalPage";
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      retry: 1,
+    },
+  },
+});
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { session, isLoading } = useAuth();
+  if (isLoading) return <div className="p-8"><LoadingState message="Verifying multi-tenant session..." /></div>;
+  if (!session) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/apply/:slug" element={<PublicAdmissionPortalPage />} />
+
+            <Route
+              path="/platform"
+              element={
+                <ProtectedRoute>
+                  <AppShell />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<PlatformDashboardPage />} />
+            </Route>
+
+            <Route
+              path="/app"
+              element={
+                <ProtectedRoute>
+                  <AppShell />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="dashboard" element={<InstitutionDashboardPage />} />
+              <Route path="institution" element={<InstitutionSetupPage />} />
+              <Route path="admissions" element={<AdmissionsPage />} />
+              <Route path="students" element={<StudentsPage />} />
+              <Route path="academics" element={<AcademicsPage />} />
+              <Route path="cbet" element={<CbetPage />} />
+              <Route path="examinations" element={<ExaminationsPage />} />
+              <Route path="finance" element={<FinancePage />} />
+              <Route path="hr" element={<HrPage />} />
+              <Route path="timetable" element={<TimetablePage />} />
+              <Route path="attendance" element={<AttendancePage />} />
+              <Route path="hostel" element={<AccommodationPage />} />
+              <Route path="library" element={<LibraryPage />} />
+              <Route path="attachment" element={<AttachmentPage />} />
+              <Route path="inventory" element={<InventoryProcurementPage />} />
+              <Route path="welfare" element={<WelfarePage />} />
+              <Route path="communication" element={<CommunicationPage />} />
+              <Route path="graduation" element={<GraduationAlumniPage />} />
+              <Route path="reports" element={<ReportsPage />} />
+              <Route path="student-portal" element={<StudentPortalPage />} />
+              <Route path="trainer-portal" element={<TrainerPortalPage />} />
+              <Route path="guardian-portal" element={<GuardianPortalPage />} />
+              <Route index element={<Navigate to="dashboard" replace />} />
+            </Route>
+
+            <Route path="*" element={<Navigate to="/login" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}
+export default App;

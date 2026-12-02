@@ -1,0 +1,17 @@
+# EduCore IMS — System Architecture
+
+## Modular Monolith & Multi-Tenant Design
+EduCore IMS is structured as a modular monolith with strict domain boundaries under `src/modules/` backed by a shared PostgreSQL + Supabase database enforcing `tenant_id` isolation via Row Level Security (RLS) and composite tenant-aware foreign keys.
+
+### Core Layers (`src/core/`)
+- `configuration/`: Environment detection (`cloud` vs `self_hosted`) and Supabase client lifecycle.
+- `tenancy/`: Multi-institution session management, `switchInstitutionSession()`, subscription entitlement checks (`isModuleEnabled`), and institution branding themes.
+- `permissions/`: Granular RBAC matrix, custom role support, privilege-escalation guards (`canPreventRoleEscalation`), and 17 institutional role templates.
+- `audit/`: Append-only `audit_logs` integration and Kenya Data Protection Act, 2019 (DPA 2019) Subject Access Export helpers.
+- `integrations/`: Provider-adapter contracts for M-Pesa Daraja, Africa's Talking SMS, Resend Email, verifiable PDF generation (`jsPDF`), and advisory AI insights.
+
+### Education Model Abstraction (`src/education-models/`)
+The core platform is decoupled from a single grading or academic calendar structure via `EDUCATION_MODEL_PROFILES`:
+- `tvet` (default): Kenyan TVET / National Polytechnic / VTC (TVET CDACC & KNEC, Artisan/Craft/Certificate/Diploma, CBET Outcomes + Industrial Attachment).
+- `university`: Semester credit-hour & GPA scale.
+- `secondary` & `primary`: CBC competency bands (`EE`, `ME`, `AE`, `BE`).

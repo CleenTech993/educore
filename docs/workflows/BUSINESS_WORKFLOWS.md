@@ -1,0 +1,6 @@
+# EduCore IMS — End-to-End Business Workflows
+
+- **Workflow A (Admission to Graduation)**: Applicant applies via `/apply/:slug` → Registrar verifies → `approve_admission_and_register_student` generates unique institutional admission number, creates student record, attaches active curriculum version, issues verifiable PDF admission letter → Student registers for terms/units → Trainer assesses CBET outcomes & enters marks → Exam moderation & publication → 5-department clearance → Graduation & Alumni conversion.
+- **Workflow B (Fees & M-Pesa)**: Invoice generated → Student/Finance initiates STK push (`mpesa-stk-push`) → Daraja callback hits `mpesa-callback` → Hash & idempotency check → `settle_verified_student_payment` allocates FIFO across invoices, posts balanced General Ledger debits/credits, and issues receipt PDF.
+- **Workflow C (CBET Assessment)**: Distinct from numerical grading (`not_assessed`, `in_progress`, `not_yet_competent`, `competent`) with trainer evidence review, moderation verification, and reassessment attempts.
+- **Workflow D (Industrial Attachment)**: Trainee placement → Coordinator approval → Placement letter → Weekly logbooks → Supervisor & assessor evaluations → Completion.
