@@ -106,6 +106,38 @@ export async function fetchPlatformOverview(): Promise<{
   };
 }
 
+export interface InstitutionOnboardingInput {
+  institution_name: string;
+  proposed_code: string;
+  proposed_slug: string;
+  education_model: "tvet" | "university" | "secondary" | "primary";
+  tvet_registration_no?: string;
+  county: string;
+  contact_name: string;
+  contact_email: string;
+  contact_phone: string;
+  requested_plan_code: "starter" | "professional" | "enterprise";
+}
+
+export async function submitInstitutionOnboardingApplication(
+  input: InstitutionOnboardingInput
+): Promise<{ id: string; institution_name: string; proposed_code: string }> {
+  const client = getSupabaseClient();
+  const { data, error } = await client
+    .from("institution_applications")
+    .insert({
+      ...input,
+      proposed_code: input.proposed_code.toUpperCase().trim(),
+      proposed_slug: input.proposed_slug.toLowerCase().trim(),
+      status: "pending",
+    })
+    .select("id, institution_name, proposed_code")
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 export async function provisionInstitutionFromApplication(app: InstitutionApplicationRow): Promise<void> {
   const client = getSupabaseClient();
   const { error } = await client.functions.invoke("tenant-provision", {

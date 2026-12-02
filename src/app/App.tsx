@@ -6,6 +6,7 @@ import { LoginPage } from "../core/auth/LoginPage";
 import { AppShell } from "../shared/layouts/AppShell";
 import { LoadingState } from "../shared/components/PageStates";
 
+import { LandingPage } from "../modules/platform/pages/LandingPage";
 import { PlatformDashboardPage } from "../modules/platform/pages/PlatformDashboardPage";
 import { InstitutionDashboardPage } from "../modules/institutions/pages/InstitutionDashboardPage";
 import { InstitutionSetupPage } from "../modules/institutions/pages/InstitutionSetupPage";
@@ -40,10 +41,13 @@ const queryClient = new QueryClient({
   },
 });
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
+function ProtectedRoute({ children, redirectPath }: { children: React.ReactNode; redirectPath?: string }) {
   const { session, isLoading } = useAuth();
   if (isLoading) return <div className="p-8"><LoadingState message="Verifying multi-tenant session..." /></div>;
-  if (!session) return <Navigate to="/login" replace />;
+  if (!session) {
+    const target = redirectPath ? `/login?next=${encodeURIComponent(redirectPath)}` : "/login";
+    return <Navigate to={target} replace />;
+  }
   return <>{children}</>;
 }
 
@@ -53,13 +57,25 @@ export function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
+            <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/apply/:slug" element={<PublicAdmissionPortalPage />} />
 
             <Route
+              path="/super-admin"
+              element={
+                <ProtectedRoute redirectPath="/super-admin">
+                  <AppShell />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<PlatformDashboardPage />} />
+            </Route>
+
+            <Route
               path="/platform"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute redirectPath="/platform">
                   <AppShell />
                 </ProtectedRoute>
               }
@@ -100,7 +116,7 @@ export function App() {
               <Route index element={<Navigate to="dashboard" replace />} />
             </Route>
 
-            <Route path="*" element={<Navigate to="/login" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
       </AuthProvider>

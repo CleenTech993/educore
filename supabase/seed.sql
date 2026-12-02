@@ -68,3 +68,35 @@ VALUES
   ('a0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', 'active', 'annual', now() + interval '365 days'),
   ('b0000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000003', 'active', 'annual', now() + interval '365 days'),
   ('c0000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 'trial', 'monthly', now() + interval '30 days');
+
+-- Seed Platform Super Admin (ochiengclinton993@gmail.com)
+-- Ensures immediate Super Admin status if auth user exists, plus allowlist auto-promotion on signup.
+INSERT INTO public.platform_super_admin_allowlist (email, role_title)
+VALUES ('ochiengclinton993@gmail.com', 'platform_super_admin')
+ON CONFLICT (email) DO NOTHING;
+
+DO $$
+DECLARE
+  v_user_id UUID;
+BEGIN
+  SELECT id INTO v_user_id
+  FROM auth.users
+  WHERE LOWER(email) = 'ochiengclinton993@gmail.com'
+  LIMIT 1;
+
+  IF v_user_id IS NOT NULL THEN
+    INSERT INTO public.user_profiles (id, email, full_name)
+    VALUES (v_user_id, 'ochiengclinton993@gmail.com', 'Clinton Ochieng')
+    ON CONFLICT (id) DO NOTHING;
+
+    INSERT INTO public.platform_admins (
+      user_id, role_title, can_provision_tenants, can_manage_billing, is_active
+    ) VALUES (
+      v_user_id, 'platform_super_admin', true, true, true
+    )
+    ON CONFLICT (user_id) DO UPDATE
+      SET is_active = true,
+          can_provision_tenants = true,
+          can_manage_billing = true;
+  END IF;
+END $$;

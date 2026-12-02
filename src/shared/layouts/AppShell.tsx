@@ -156,10 +156,10 @@ export function AppShell() {
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-2">
           {session?.isPlatformSuperAdmin && (
             <Link
-              to="/platform"
+              to="/super-admin"
               className={cn(
                 "mb-2 flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-semibold transition-colors",
-                location.pathname.startsWith("/platform")
+                location.pathname.startsWith("/super-admin") || location.pathname.startsWith("/platform")
                   ? "bg-blue-700 text-white"
                   : "bg-slate-800/80 text-blue-300 hover:bg-slate-800"
               )}

@@ -11,6 +11,7 @@ interface AuthContextValue {
   error: string | null;
   isConfigured: boolean;
   signIn: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string, fullName: string) => Promise<{ needsEmailConfirmation: boolean }>;
   signOut: () => Promise<void>;
   switchInstitution: (tenantId: string) => Promise<void>;
   can: (permission: PermissionCode) => boolean;
@@ -135,6 +136,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await loadSupabaseSession();
   };
 
+  const signUp = async (email: string, password: string, fullName: string) => {
+    const client = tryGetSupabaseClient();
+    if (!client) throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
+    const { data, error: signUpErr } = await client.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: fullName } },
+    });
+    if (signUpErr) throw signUpErr;
+    if (data.session) {
+      await loadSupabaseSession();
+      return { needsEmailConfirmation: false };
+    }
+    return { needsEmailConfirmation: true };
+  };
+
   const signOut = async () => {
     const client = tryGetSupabaseClient();
     if (client) await client.auth.signOut();
@@ -162,6 +179,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         error,
         isConfigured: env.isSupabaseConfigured,
         signIn,
+        signUp,
         signOut,
         switchInstitution,
         can,
