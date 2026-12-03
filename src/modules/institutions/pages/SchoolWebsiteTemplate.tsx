@@ -22,7 +22,11 @@ function safePublicImageUrl(value: string | null | undefined): string | null {
   if (!value) return null;
   if (value.startsWith("/") && !value.startsWith("//")) return value;
   try {
-    return new URL(value).protocol === "https:" ? value : null;
+    const url = new URL(value);
+    return url.protocol === "https:" ||
+      (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))
+      ? value
+      : null;
   } catch {
     return null;
   }

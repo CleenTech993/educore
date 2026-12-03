@@ -21,6 +21,7 @@ import {
 } from "../../../shared/components/ui";
 import { DataTable } from "../../../shared/components/DataTable";
 import { ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
+import { InstitutionImageField } from "../components/InstitutionImageField";
 import {
   createDepartment,
   createFacility,
@@ -233,20 +234,23 @@ export function InstitutionSetupPage() {
                 <Input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} className="h-9 p-1" />
               </div>
             </div>
-            <div>
-              <Label>Institution Logo URL</Label>
-              <Input value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} placeholder="https://.../logo.png" />
-            </div>
+            <InstitutionImageField
+              id="institution-logo-file"
+              label="Institution Logo"
+              kind="logo"
+              tenantId={tenantId}
+              value={logoUrl}
+              onChange={setLogoUrl}
+            />
             <div className="sm:col-span-2 lg:col-span-3">
-              <Label htmlFor="website-hero-image">Hero Image URL (HTTPS)</Label>
-              <Input
-                id="website-hero-image"
-                type="url"
+              <InstitutionImageField
+                id="website-hero-image-file"
+                label="Website Hero Image"
+                kind="hero"
+                tenantId={tenantId}
                 value={heroImageUrl}
-                onChange={(e) => setHeroImageUrl(e.target.value)}
-                placeholder="https://school.example/images/campus.jpg"
+                onChange={setHeroImageUrl}
               />
-              <p className="mt-1 text-[11px] text-slate-500">Use an image hosted by your school or an approved image provider.</p>
             </div>
             <div>
               <Label>School Motto</Label>

@@ -1,5 +1,6 @@
 import { getSupabaseClient } from "../../../core/configuration/supabaseClient";
 import { assertTenantContext, fetchTenantRows } from "../../../shared/services/tenantQuery";
+import type { StudentImportRow } from "./studentCsv";
 
 export type StudentStatus =
   | "applicant"
@@ -40,6 +41,32 @@ export const listStudents = (tenantId: string) =>
     column: "admission_date",
     ascending: false,
   });
+
+export async function bulkImportStudents(
+  tenantId: string,
+  students: StudentImportRow[]
+): Promise<{ importedCount: number; admissionNumbers: string[] }> {
+  assertTenantContext(tenantId);
+  const client = getSupabaseClient();
+  const { data, error } = await client.rpc("bulk_import_students", {
+    p_tenant_id: tenantId,
+    p_students: students,
+  });
+
+  if (error) {
+    throw new Error(
+      error.message.includes("bulk_import_students")
+        ? `Student import is not available until migration 0021_bulk_import_students.sql is applied. (${error.message})`
+        : error.message
+    );
+  }
+
+  const result = data as { imported_count?: number; admission_numbers?: string[] };
+  return {
+    importedCount: Number(result.imported_count ?? 0),
+    admissionNumbers: result.admission_numbers ?? [],
+  };
+}
 
 export async function transitionStudentStatus(params: {
   tenantId: string;

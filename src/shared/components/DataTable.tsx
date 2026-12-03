@@ -8,6 +8,7 @@ export interface ColumnDef<T> {
   header: string;
   render: (row: T) => React.ReactNode;
   exportValue?: (row: T) => string | number;
+  exportHeader?: string;
 }
 
 interface DataTableProps<T> {
@@ -46,10 +47,12 @@ export function DataTable<T>({
 
   const handleExport = () => {
     if (!exportFilename) return;
-    const headers = columns.map((c) => c.header);
-    const rows = filtered.map((row) =>
-      columns.map((c) => (c.exportValue ? c.exportValue(row) : ""))
+    const exportColumns = columns.filter(
+      (column): column is ColumnDef<T> & { exportValue: (row: T) => string | number } =>
+        typeof column.exportValue === "function"
     );
+    const headers = exportColumns.map((column) => column.exportHeader ?? column.header);
+    const rows = filtered.map((row) => exportColumns.map((column) => column.exportValue(row)));
     downloadCsv(exportFilename, headers, rows);
   };
 
@@ -70,7 +73,7 @@ export function DataTable<T>({
         </div>
         <div className="flex items-center gap-2">
           {toolbarExtra}
-          {exportFilename && (
+          {exportFilename && columns.some((column) => column.exportValue) && (
             <Button variant="outline" size="sm" onClick={handleExport}>
               <Download className="h-3.5 w-3.5" />
               Export CSV
