@@ -72,7 +72,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           .from("tenant_memberships")
           .select(`
             id, tenant_id, user_id, role_id, status, is_default, scoped_campus_id, scoped_department_id,
-            role:tenant_roles(code, name),
+            role:tenant_roles!tenant_memberships_tenant_id_role_id_fkey(code, name),
             institution:institutions(*)
           `)
           .eq("user_id", user.id)
@@ -126,7 +126,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         const { data: membershipRoleRows, error: membershipRoleError } = await client
           .from("tenant_membership_roles")
-          .select("tenant_id, membership_id, role_id, role:tenant_roles(code, name)")
+          .select(
+            "tenant_id, membership_id, role_id, role:tenant_roles!tenant_membership_roles_tenant_id_role_id_fkey(code, name)"
+          )
           .in("tenant_id", tenantIds);
         if (membershipRoleError) {
           throw new Error(
