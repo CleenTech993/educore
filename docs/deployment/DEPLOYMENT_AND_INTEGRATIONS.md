@@ -9,7 +9,10 @@ Copy `.env.example` to `.env` and populate:
   - `RESEND_API_KEY`, `EMAIL_FROM`
   - `DOCUMENT_VERIFICATION_SECRET`
 
-## 2. Cloud SaaS Deployment (Supabase + Vercel)
+## 2. Authentication Email Delivery
+Supabase's default email sender has strict rate limits. Repeated signup or confirmation-email attempts can return `email rate limit exceeded`. Wait before retrying and avoid creating the same account repeatedly. For production delivery, configure a verified custom SMTP provider in the Supabase project's Auth email settings; do not expose SMTP credentials in frontend `VITE_` variables. If an account was already created, confirm it from the original message rather than registering again.
+
+## 3. Cloud SaaS Deployment (Supabase + Vercel)
 1. Apply every migration in order from `supabase/migrations/0001` through the latest migration before deploying the frontend. The initial school administrator approval and staff-role management flows require migration `0017_initial_admin_approval_and_staff_roles.sql`. Migration `0018_backfill_initial_admin_approvals.sql` also queues application-contact principals provisioned before migration 0017 for approval. Migration `0019_update_institution_registration_details.sql` enables Platform Super Admins to correct registration details and synchronizes them to provisioned institutions.
 2. Seed development tenants if needed (`supabase/seed.sql` — never in production).
 3. Deploy Edge Functions (`supabase/functions/*`).
@@ -18,5 +21,5 @@ Copy `.env.example` to `.env` and populate:
    - Set `VITE_DEPLOYMENT_MODE=cloud`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` in Vercel Project → Settings → Environment Variables.
    - Deploy via GitHub integration or `npx vercel --prod`.
 
-## 3. Self-Hosted Institutional Deployment (Docker)
+## 4. Self-Hosted Institutional Deployment (Docker)
 Run `docker compose up -d` using `docker-compose.yml` (`VITE_DEPLOYMENT_MODE=self_hosted`). Migrations in `supabase/migrations/` initialize the PostgreSQL schema automatically on first boot.

@@ -12,6 +12,14 @@ import { ErrorState, SuccessBanner } from "../../shared/components/PageStates";
 
 export type LoginPortalKind = "general" | "student" | "admin" | "super_admin";
 
+function getAuthenticationErrorMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : "Authentication failed";
+  if (/email rate limit exceeded/i.test(message)) {
+    return "Supabase has temporarily rate-limited confirmation emails for this project. Wait before trying again and avoid repeated account creation attempts. For reliable email delivery, the project administrator should configure a custom SMTP provider in Supabase Auth settings. If you already created this account, confirm it from an existing email before trying to register again.";
+  }
+  return message;
+}
+
 export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortalKind }) {
   const { session, isConfigured, isLoading, signIn, signUp, signOut, reloadSession } = useAuth();
   const { slug } = useParams();
@@ -169,7 +177,7 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed");
+      setError(getAuthenticationErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
