@@ -268,6 +268,15 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
               </div>
             )}
 
+            {resolvedKind === "admin" && mode === "signin" && (
+              <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+                Registering a school submits an application; it does not create a login account or password. If this is
+                your first sign-in, choose <span className="font-semibold">Create account</span>, use the application
+                contact email, and set a password. School access is available after the institution and first admin are
+                approved.
+              </div>
+            )}
+
             {notice && <SuccessBanner message={notice} />}
             {error && <ErrorState error={error} />}
 

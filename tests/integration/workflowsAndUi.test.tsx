@@ -80,6 +80,7 @@ describe("Database Schema, RLS Migrations & UI Components Integration", () => {
     );
     expect(screen.getByText(/Institution Admin & Staff Login/i)).toBeInTheDocument();
     expect(screen.getByText(/Student Login Portal/i)).toBeInTheDocument();
+    expect(screen.getByText(/Registering a school submits an application/i)).toBeInTheDocument();
   });
 
   it("renders LandingPage with institution registration form and Super Admin portal link", () => {
