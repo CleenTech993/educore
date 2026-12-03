@@ -10,6 +10,7 @@ import { PlatformDashboardPage } from "../modules/platform/pages/PlatformDashboa
 import { InstitutionDashboardPage } from "../modules/institutions/pages/InstitutionDashboardPage";
 import { InstitutionSetupPage } from "../modules/institutions/pages/InstitutionSetupPage";
 import { FacilitiesMaintenancePage } from "../modules/institutions/pages/FacilitiesMaintenancePage";
+import { TransportPage } from "../modules/institutions/pages/TransportPage";
 import { StaffManagementPage } from "../modules/institutions/pages/StaffManagementPage";
 import { InstitutionWorkflowsPage } from "../modules/institutions/pages/InstitutionWorkflowsPage";
 import { InstitutionWebsitePage } from "../modules/institutions/pages/InstitutionWebsitePage";
@@ -94,6 +95,7 @@ export function App() {
               <Route path="dashboard" element={<InstitutionDashboardPage />} />
               <Route path="institution" element={<InstitutionSetupPage />} />
               <Route path="facilities" element={<FacilitiesMaintenancePage />} />
+              <Route path="transport" element={<TransportPage />} />
               <Route path="staff" element={<StaffManagementPage />} />
               <Route path="workflows" element={<InstitutionWorkflowsPage />} />
               <Route path="admissions" element={<AdmissionsPage />} />
