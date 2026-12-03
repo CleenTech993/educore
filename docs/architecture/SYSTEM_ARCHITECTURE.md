@@ -18,6 +18,8 @@ Institution structure managers maintain a tenant-scoped office hierarchy, option
 
 Acting office appointments record date-bounded coverage, the acting staff member, an optional substantive office holder, and a reason. Overlapping coverage for an office is prevented, cancellation is audited, and acting appointments do not grant or alter role permissions.
 
+Institution approval workflows use versioned definitions with ordered permission requirements and optional office restrictions. Requests snapshot their workflow steps on submission; database RPCs enforce distinct approvers, prevent requester self-approval, and audit decisions and cancellations. Existing admission, finance, and other domain approval RPCs remain authoritative until explicitly integrated.
+
 ### Education Model Abstraction (`src/education-models/`)
 The core platform is decoupled from a single grading or academic calendar structure via `EDUCATION_MODEL_PROFILES`:
 - `tvet` (default): Kenyan TVET / National Polytechnic / VTC (TVET CDACC & KNEC, Artisan/Craft/Certificate/Diploma, CBET Outcomes + Industrial Attachment).

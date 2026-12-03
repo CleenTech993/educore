@@ -4,6 +4,7 @@ export type PermissionCode =
   | "*"
   | "institution.settings.update"
   | "institution.structure.manage"
+  | "institution.workflows.manage"
   | "rbac.members.read"
   | "rbac.members.manage"
   | "rbac.roles.manage"

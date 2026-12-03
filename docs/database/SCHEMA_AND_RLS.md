@@ -13,3 +13,8 @@
 10. `0010_communication_graduation_alumni_documents.sql` — `guardian_student_links`, `announcements`, `notifications_queue`, `generated_documents`, `student_clearances`, `graduation_candidates`, `alumni_profiles`.
 11. `0011_rls_and_security_policies.sql` — `SECURITY DEFINER` helpers and strict RLS across every tenant-owned table.
 12. `0012_business_workflow_functions.sql` — Transactional PL/pgSQL RPCs for tenant switching, atomic enrollment, idempotent M-Pesa settlement, and timetable conflict checks.
+
+## Recent Governance Extensions
+- `0024_custom_tenant_roles.sql` and `0025_multiple_staff_roles.sql` — Permission-scoped custom roles and audited additional staff roles.
+- `0026_organization_offices_and_reporting.sql` and `0027_acting_office_appointments.sql` — Tenant-scoped offices/reporting lines and temporary office coverage that does not change permissions.
+- `0028_institution_approval_workflows.sql` — Versioned workflow definitions, snapshotted requests, sequential permission/office-gated approvals, decision history, and cancellation auditing. Existing domain-specific approval functions remain independent until explicitly integrated.

@@ -9,3 +9,4 @@
    - `welfare_cases` is strictly restricted to `welfare.confidential.manage` and assigned officers; guardian portals cannot query welfare or disciplinary records.
    - `payslips` are restricted to `hr.payroll.manage` and the owning staff member.
 7. **DPA 2019 Compliance**: Supports subject access JSON exports (`buildDpa2019SubjectExport`), audit logging of sensitive data access, and non-destructive archival of statutory academic and accounting records.
+8. **Approval Workflow Separation**: Workflow definitions are limited to `institution.workflows.manage`; each approval step checks current permissions and any configured office assignment server-side. Requesters cannot approve their own submissions, and one user cannot approve multiple steps in the same request. Workflow edits are versioned and in-flight requests use an immutable step snapshot.
