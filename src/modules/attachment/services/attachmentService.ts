@@ -19,31 +19,42 @@ export interface AttachmentPlacementRow {
   industry_supervisor_name: string | null;
   start_date: string;
   end_date: string;
-  status: "applied" | "approved" | "active" | "visited" | "evaluated" | "completed" | "cancelled";
+  status: "applied" | "approved" | "rejected" | "active" | "visited" | "evaluated" | "completed" | "cancelled";
   final_score: number | null;
+  workflow_request_status: "pending" | "approved" | "rejected" | "cancelled" | null;
+  current_step_name: string | null;
 }
 
 export const listIndustryPartners = (tenantId: string) => fetchTenantRows<IndustryPartnerRow>(tenantId, "industry_partners");
-export const listAttachmentPlacements = (tenantId: string) =>
-  fetchTenantRows<AttachmentPlacementRow>(tenantId, "attachment_placements", "*", { column: "start_date", ascending: false });
 
-export async function advanceAttachmentStatus(params: {
-  tenantId: string;
-  placementId: string;
-  status: AttachmentPlacementRow["status"];
-  approverUserId: string;
-  finalScore?: number;
-}): Promise<void> {
-  assertTenantContext(params.tenantId);
-  const client = getSupabaseClient();
-  const { error } = await client
-    .from("attachment_placements")
-    .update({
-      status: params.status,
-      coordinator_approved_by: params.approverUserId,
-      ...(params.finalScore !== undefined ? { final_score: params.finalScore } : {}),
-    })
-    .eq("tenant_id", params.tenantId)
-    .eq("id", params.placementId);
+export async function listAttachmentPlacements(tenantId: string): Promise<AttachmentPlacementRow[]> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("list_attachment_placements", {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as AttachmentPlacementRow[];
+}
+
+export async function submitAttachmentPlacementForApproval(
+  tenantId: string,
+  placementId: string
+): Promise<string> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("submit_attachment_placement_for_approval", {
+    p_tenant_id: tenantId,
+    p_placement_id: placementId,
+  });
+  if (error) throw new Error(error.message);
+  if (typeof data !== "string") throw new Error("The attachment approval request returned no request ID.");
+  return data;
+}
+
+export async function completeAttachmentPlacement(tenantId: string, placementId: string): Promise<void> {
+  assertTenantContext(tenantId);
+  const { error } = await getSupabaseClient().rpc("complete_attachment_placement", {
+    p_tenant_id: tenantId,
+    p_placement_id: placementId,
+  });
   if (error) throw new Error(error.message);
 }

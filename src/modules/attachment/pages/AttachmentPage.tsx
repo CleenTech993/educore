@@ -5,12 +5,13 @@ import { useAuth } from "../../../core/auth/AuthContext";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, KpiCard } from "../../../shared/components/ui";
 import { DataTable, type ColumnDef } from "../../../shared/components/DataTable";
-import { LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
+import { ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
 import { listStudents } from "../../students/services/studentsService";
 import {
-  advanceAttachmentStatus,
+  completeAttachmentPlacement,
   listAttachmentPlacements,
   listIndustryPartners,
+  submitAttachmentPlacementForApproval,
   type AttachmentPlacementRow,
 } from "../services/attachmentService";
 
@@ -19,18 +20,32 @@ export function AttachmentPage() {
   const tenantId = session?.activeTenantId ?? "";
   const queryClient = useQueryClient();
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const partnersQuery = useQuery({ queryKey: ["industry-partners", tenantId], queryFn: () => listIndustryPartners(tenantId), enabled: Boolean(tenantId) });
   const placementsQuery = useQuery({ queryKey: ["attachment-placements", tenantId], queryFn: () => listAttachmentPlacements(tenantId), enabled: Boolean(tenantId) });
   const studentsQuery = useQuery({ queryKey: ["students", tenantId], queryFn: () => listStudents(tenantId), enabled: Boolean(tenantId) });
 
-  const statusMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: AttachmentPlacementRow["status"] }) =>
-      advanceAttachmentStatus({ tenantId, placementId: id, status, approverUserId: session!.userId }),
+  const approvalMutation = useMutation({
+    mutationFn: (id: string) => submitAttachmentPlacementForApproval(tenantId, id),
     onSuccess: () => {
-      setFeedback("Industrial attachment placement status updated.");
+      setFeedback("Placement submitted for sequential approval.");
+      setActionError(null);
+      void queryClient.invalidateQueries({ queryKey: ["attachment-placements", tenantId] });
+      void queryClient.invalidateQueries({ queryKey: ["institution-workflow-inbox", tenantId] });
+      void queryClient.invalidateQueries({ queryKey: ["my-institution-workflow-requests", tenantId] });
+    },
+    onError: (error) => setActionError(error instanceof Error ? error.message : "Failed to submit placement approval"),
+  });
+
+  const completionMutation = useMutation({
+    mutationFn: (id: string) => completeAttachmentPlacement(tenantId, id),
+    onSuccess: () => {
+      setFeedback("Industrial attachment placement marked completed.");
+      setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ["attachment-placements", tenantId] });
     },
+    onError: (error) => setActionError(error instanceof Error ? error.message : "Failed to complete placement"),
   });
 
   const placements = placementsQuery.data ?? [];
@@ -38,15 +53,29 @@ export function AttachmentPage() {
     { key: "student", header: "Trainee", render: (p) => studentsQuery.data?.find((s) => s.id === p.student_id)?.admission_number ?? p.student_id },
     { key: "partner", header: "Industry Partner", render: (p) => partnersQuery.data?.find((pt) => pt.id === p.partner_id)?.company_name ?? p.partner_id },
     { key: "dates", header: "Duration", render: (p) => `${p.start_date} → ${p.end_date}` },
-    { key: "status", header: "Stage", render: (p) => <Badge tone={p.status === "completed" ? "success" : "info"}>{p.status}</Badge> },
+    { key: "status", header: "Stage", render: (p) => <Badge tone={p.status === "completed" ? "success" : p.status === "rejected" ? "danger" : "info"}>{p.status}</Badge> },
+    {
+      key: "approval",
+      header: "Approval",
+      render: (p) =>
+        p.workflow_request_status === "pending"
+          ? `Awaiting ${p.current_step_name ?? "approval"}`
+          : p.workflow_request_status === "approved"
+          ? "Approved"
+          : p.workflow_request_status === "rejected"
+          ? "Rejected"
+          : p.workflow_request_status === "cancelled"
+          ? "Approval cancelled"
+          : "Not submitted",
+    },
     {
       key: "action",
       header: "Workflow",
       render: (p) =>
-        can("attachment.manage") && p.status === "applied" ? (
-          <Button size="sm" onClick={() => statusMutation.mutate({ id: p.id, status: "approved" })}>Approve Placement</Button>
+        can("attachment.manage") && p.status === "applied" && p.workflow_request_status !== "pending" ? (
+          <Button size="sm" onClick={() => approvalMutation.mutate(p.id)} disabled={approvalMutation.isPending}>Submit for approval</Button>
         ) : can("attachment.manage") && p.status === "evaluated" ? (
-          <Button size="sm" onClick={() => statusMutation.mutate({ id: p.id, status: "completed" })}>Mark Completed</Button>
+          <Button size="sm" onClick={() => completionMutation.mutate(p.id)} disabled={completionMutation.isPending}>Mark Completed</Button>
         ) : null,
     },
   ];
@@ -60,6 +89,8 @@ export function AttachmentPage() {
         </div>
 
         {feedback && <SuccessBanner message={feedback} />}
+        {actionError && <ErrorState error={actionError} />}
+        {placementsQuery.error instanceof Error && <ErrorState error={placementsQuery.error.message} />}
 
         <div className="grid gap-4 sm:grid-cols-3">
           <KpiCard title="Industry Partners" value={(partnersQuery.data ?? []).length} icon={<Building className="h-4 w-4" />} />

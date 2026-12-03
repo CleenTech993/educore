@@ -166,6 +166,8 @@ export function InstitutionWorkflowsPage() {
           queryClient.invalidateQueries({ queryKey: ["admissions", tenantId] }),
           queryClient.invalidateQueries({ queryKey: ["students", tenantId] }),
         ]);
+      } else if (variables.entityType === "attachment_placement") {
+        await queryClient.invalidateQueries({ queryKey: ["attachment-placements", tenantId] });
       }
     },
   });
