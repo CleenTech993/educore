@@ -168,6 +168,8 @@ export function InstitutionWorkflowsPage() {
         ]);
       } else if (variables.entityType === "attachment_placement") {
         await queryClient.invalidateQueries({ queryKey: ["attachment-placements", tenantId] });
+      } else if (variables.entityType === "exam_result") {
+        await queryClient.invalidateQueries({ queryKey: ["exam-results", tenantId] });
       }
     },
   });

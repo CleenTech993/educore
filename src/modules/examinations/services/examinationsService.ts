@@ -28,6 +28,8 @@ export interface ExamResultRow {
   grade: string | null;
   points: number | null;
   status: ResultApprovalStatus;
+  workflow_request_status?: "pending" | "approved" | "rejected" | "cancelled" | null;
+  current_step_name?: string | null;
 }
 
 export function computeCombinedScore(
@@ -45,81 +47,40 @@ export function computeCombinedScore(
 export const listExamSessions = (tenantId: string) =>
   fetchTenantRows<ExamSessionRow>(tenantId, "exam_sessions", "*", { column: "start_date", ascending: false });
 
-export const listExamResults = (tenantId: string) =>
-  fetchTenantRows<ExamResultRow>(tenantId, "exam_results", "*", { column: "updated_at", ascending: false });
+export async function listExamResults(tenantId: string): Promise<ExamResultRow[]> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("list_exam_results", {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as ExamResultRow[];
+}
 
 export async function updateExamScores(params: {
   tenantId: string;
   resultId: string;
   theoryScore: number | null;
   practicalScore: number | null;
-  previousTotal: number | null;
-  previousStatus: ResultApprovalStatus;
   reason: string;
-  actorUserId: string;
-  model: EducationModelType;
 }): Promise<void> {
   assertTenantContext(params.tenantId);
-  const client = getSupabaseClient();
-  const computed = computeCombinedScore(params.theoryScore, params.practicalScore, params.model);
-
-  const { error } = await client
-    .from("exam_results")
-    .update({
-      theory_score: params.theoryScore,
-      practical_score: params.practicalScore,
-      total_score: computed.total,
-      grade: computed.grade,
-      points: computed.points,
-      status: "submitted",
-      entered_by: params.actorUserId,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("tenant_id", params.tenantId)
-    .eq("id", params.resultId);
-
-  if (error) throw new Error(error.message);
-
-  await client.from("exam_result_history").insert({
-    tenant_id: params.tenantId,
-    exam_result_id: params.resultId,
-    previous_total: params.previousTotal,
-    new_total: computed.total,
-    previous_status: params.previousStatus,
-    new_status: "submitted",
-    change_reason: params.reason,
-    changed_by: params.actorUserId,
+  const { error } = await getSupabaseClient().rpc("update_exam_result_scores", {
+    p_tenant_id: params.tenantId,
+    p_result_id: params.resultId,
+    p_theory_score: params.theoryScore,
+    p_practical_score: params.practicalScore,
+    p_reason: params.reason.trim(),
   });
+  if (error) throw new Error(error.message);
 }
 
-export async function advanceResultApproval(params: {
-  tenantId: string;
-  resultId: string;
-  fromStatus: ResultApprovalStatus;
-  toStatus: Extract<ResultApprovalStatus, "moderated" | "approved" | "published">;
-  actorUserId: string;
-}): Promise<void> {
-  assertTenantContext(params.tenantId);
-  const client = getSupabaseClient();
-  const patch: Record<string, unknown> = { status: params.toStatus, updated_at: new Date().toISOString() };
-  if (params.toStatus === "moderated") patch.moderated_by = params.actorUserId;
-  if (params.toStatus === "approved") patch.approved_by = params.actorUserId;
-  if (params.toStatus === "published") patch.published_at = new Date().toISOString();
-
-  const { error } = await client
-    .from("exam_results")
-    .update(patch)
-    .eq("tenant_id", params.tenantId)
-    .eq("id", params.resultId);
-
-  if (error) throw new Error(error.message);
-
-  await client.from("exam_result_history").insert({
-    tenant_id: params.tenantId,
-    exam_result_id: params.resultId,
-    previous_status: params.fromStatus,
-    new_status: params.toStatus,
-    change_reason: `Workflow transition ${params.fromStatus} -> ${params.toStatus}`,
-    changed_by: params.actorUserId,
+export async function submitExamResultForApproval(tenantId: string, resultId: string): Promise<string> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("submit_exam_result_for_approval", {
+    p_tenant_id: tenantId,
+    p_result_id: resultId,
   });
+  if (error) throw new Error(error.message);
+  if (typeof data !== "string") throw new Error("The exam result approval request returned no request ID.");
+  return data;
 }
