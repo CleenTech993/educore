@@ -69,6 +69,41 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
     }
 
     if (!session.activeMembership && !session.isPlatformSuperAdmin) {
+      if (resolvedKind === "admin") {
+        return (
+          <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4 py-10">
+            <Card className="w-full max-w-lg">
+              <CardHeader>
+                <CardTitle>No school admin access yet</CardTitle>
+                <CardDescription>
+                  This account is signed in, but it does not have an active membership at a school. A submitted
+                  institution must first be approved and provisioned, then its application contact must be approved
+                  as the first school administrator.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-xs text-slate-600">
+                  Use the email address listed as the institution&apos;s application contact. If the school and first
+                  administrator have already been approved, recheck access or ask the Platform Super Admin to review
+                  the request.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={() => void reloadSession()} disabled={isLoading}>
+                    {isLoading ? "Checking access..." : "Recheck access"}
+                  </Button>
+                  <Button variant="outline" onClick={() => void signOut()}>Sign Out</Button>
+                </div>
+                <Link
+                  to={slug ? `/i/${slug}` : "/"}
+                  className="inline-block text-xs font-medium text-blue-700 hover:underline"
+                >
+                  Back to {inst?.short_name ?? "school website"}
+                </Link>
+              </CardContent>
+            </Card>
+          </div>
+        );
+      }
       return <Navigate to="/" replace />;
     }
 

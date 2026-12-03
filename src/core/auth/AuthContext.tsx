@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ModuleCode, TenantMembership, UserSessionContext } from "../tenancy/types";
 import { applyInstitutionTheme, isModuleEnabled, switchInstitutionSession } from "../tenancy/tenantService";
 import { hasPermission, type PermissionCode } from "../permissions/permissions";
@@ -26,6 +26,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<UserSessionContext | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const sessionLoadErrorRef = useRef<string | null>(null);
 
   const loadSupabaseSession = useCallback(async (): Promise<UserSessionContext | null> => {
     const client = tryGetSupabaseClient();
@@ -37,6 +38,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       setIsLoading(true);
       setError(null);
+      sessionLoadErrorRef.current = null;
       const { data: authData, error: authErr } = await client.auth.getUser();
       if (authErr) throw authErr;
       if (!authData.user) {
@@ -188,7 +190,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return builtSession;
     } catch (err) {
       setSession(null);
-      setError(err instanceof Error ? err.message : "Failed to initialize session");
+      const message = err instanceof Error ? err.message : "Failed to initialize session";
+      sessionLoadErrorRef.current = message;
+      setError(message);
       return null;
     } finally {
       setIsLoading(false);
@@ -207,7 +211,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const verifiedSession = await loadSupabaseSession();
     if (!verifiedSession) {
       await client.auth.signOut();
-      throw new Error("Unable to verify this account's access. Check your account status or contact your institution.");
+      throw new Error(
+        sessionLoadErrorRef.current ??
+          "Unable to verify this account's access. Check your account status or contact your institution."
+      );
     }
     return verifiedSession;
   };
