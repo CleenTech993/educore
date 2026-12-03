@@ -4,10 +4,13 @@
 Copy `.env.example` to `.env` and populate:
 - `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (Public client keys)
 - Server-side Edge Function secrets (via `supabase secrets set`):
-  - `MPESA_ENVIRONMENT`, `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE`, `MPESA_PASSKEY`, `MPESA_CALLBACK_SECRET`
+  - `MPESA_CALLBACK_SECRET` (optional callback verification token)
   - `AFRICASTALKING_API_KEY`, `AFRICASTALKING_USERNAME`
   - `RESEND_API_KEY`, `EMAIL_FROM`
   - `DOCUMENT_VERIFICATION_SECRET`
+
+### Institution M-Pesa STK setup
+Apply migration `0045_mpesa_tenant_credentials.sql` and deploy the `mpesa-configure` and updated `mpesa-stk-push` Edge Functions. An institution administrator with `institution.settings.update` configures PayBill and/or Buy Goods under Institution Setup. Each profile includes its Daraja environment, shortcode/till, consumer key, consumer secret, and passkey; credentials are encrypted in Supabase Vault and are never returned to the frontend. STK payment forms select the configured method, using the payer phone as Party A and the configured shortcode/till as Party B. Do not set global `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE`, or `MPESA_PASSKEY` function secrets.
 
 ## 2. Authentication Email Delivery
 Supabase's default email sender has strict rate limits. Repeated signup or confirmation-email attempts can return `email rate limit exceeded`. Wait before retrying and avoid creating the same account repeatedly. For production delivery, configure a verified custom SMTP provider in the Supabase project's Auth email settings; do not expose SMTP credentials in frontend `VITE_` variables. If an account was already created, confirm it from the original message rather than registering again.
@@ -34,9 +37,11 @@ For Welfare & Student Affairs, apply migration `0044_student_welfare_and_affairs
    To enable industrial attachment approvals, configure an active workflow with code `attachment_placement_approval`, submission permission `attachment.manage`, and a final approver step that also requires `attachment.manage`. Attachment managers submit applied placements from `/app/attachment`; final decisions set the placement to approved or rejected. Evaluated placements remain completable from the Attachment module. Apply migration `0032_attachment_sequential_approvals.sql` after migration 0031.
 
    To enable examination result approvals, configure an active workflow with code `exam_results_approval`, submission permission `exams.results.approve`, at least three ordered steps, and a final approver step that also requires `exams.results.approve`. The first step records moderation, the second approval, and the final step publishes the result; extra non-final steps remain in the approved stage. Give approver roles `exams.results.read` as well so they can inspect the result in `/app/examinations`. Exam officers submit results there, and rejection returns a result to submitted for correction. Apply migration `0033_exam_results_sequential_approvals.sql` after migration 0032.
+
+   To enable admission-fee-gated admission numbers, apply migration `0046_admission_fee_gated_numbering.sql` after migration `0045_mpesa_tenant_credentials.sql`. In Institution Setup, configure the integer-KES admission fee, number format (`{INST_CODE}`, `{INTAKE_CODE}`, `{YEAR}`, optional `{PROG_CODE}`, and `{SEQ:n}`), and sequence starting value. New applications snapshot the configured fee. Finance staff with `finance.invoices.manage` can initiate an institution-configured M-Pesa STK request or record a verified bank, HELB, bursary, or sponsor payment; cash does not qualify. Final workflow approval and full verified fee payment are both required before a student record and admission number are issued. The paid admission fee is added to the student's fee statement. Deploy the updated `mpesa-stk-push` and `mpesa-callback` Edge Functions with the migration.
 2. **Bulk Student CSV**: In Student Information Management, users with `students.manage` can download the CSV template or upload a local CSV / HTTPS link. Required data includes admission number, first and last names, gender, date of birth (`YYYY-MM-DD`), email, phone, programme code, campus code, and intake code. Curriculum version, cohort, county, status, and admission date are optional; referenced codes must exist in the institution. A batch is atomic and limited to 500 records. Existing DataTable CSV exports remain available and include only columns configured for export.
 3. Seed development tenants if needed (`supabase/seed.sql` — never in production).
-4. Deploy Edge Functions (`supabase/functions/*`), including `student-login`; student portal login resolves the admission number server-side and never exposes the registered email address to unauthenticated callers.
+4. Deploy Edge Functions (`supabase/functions/*`), including `student-login`, `mpesa-configure`, `mpesa-stk-push`, and `mpesa-callback`; student portal login resolves the admission number server-side and never exposes the registered email address to unauthenticated callers.
 5. Deploy frontend to Vercel:
    - [vercel.json](../../vercel.json) is preconfigured for Vite (`npm run build`, output `dist/`) with SPA rewrites and security headers.
    - Set `VITE_DEPLOYMENT_MODE=cloud`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` in Vercel Project → Settings → Environment Variables.

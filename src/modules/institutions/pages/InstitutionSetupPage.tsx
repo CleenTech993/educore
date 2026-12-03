@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ExternalLink, Palette } from "lucide-react";
+import { CreditCard, ExternalLink, Palette } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
 import {
@@ -23,6 +23,17 @@ import { DataTable } from "../../../shared/components/DataTable";
 import { ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
 import { InstitutionImageField } from "../components/InstitutionImageField";
 import { OrganizationStructureManager } from "../components/OrganizationStructureManager";
+import {
+  fetchMpesaProfileStatus,
+  saveMpesaProfile,
+  type MpesaEnvironment,
+  type MpesaPaymentMethod,
+  type MpesaProfileStatus,
+} from "../services/mpesaConfigService";
+import {
+  fetchAdmissionNumberSettings,
+  saveAdmissionNumberSettings,
+} from "../services/admissionNumberSettingsService";
 import {
   createDepartment,
   createFacility,
@@ -56,7 +67,7 @@ const facilitySchema = z.object({
 });
 
 export function InstitutionSetupPage() {
-  const { session, reloadSession } = useAuth();
+  const { session, reloadSession, can } = useAuth();
   const membership = session?.activeMembership;
   const tenantId = membership?.tenantId ?? "";
   const slug = membership?.institution.slug ?? "";
@@ -67,7 +78,32 @@ export function InstitutionSetupPage() {
   const deptsQuery = useQuery({ queryKey: ["departments", tenantId], queryFn: () => listDepartments(tenantId), enabled: Boolean(tenantId) });
   const facilitiesQuery = useQuery({ queryKey: ["facilities", tenantId], queryFn: () => listFacilities(tenantId), enabled: Boolean(tenantId) });
   const siteQuery = useQuery({ queryKey: ["public-site", slug], queryFn: () => fetchPublicInstitutionWebsite(slug), enabled: Boolean(slug) });
+  const mpesaProfilesQuery = useQuery({
+    queryKey: ["mpesa-profile-status", tenantId],
+    queryFn: () => fetchMpesaProfileStatus(tenantId),
+    enabled: Boolean(tenantId && can("institution.settings.update")),
+  });
+  const admissionNumberSettingsQuery = useQuery({
+    queryKey: ["admission-number-settings", tenantId],
+    queryFn: () => fetchAdmissionNumberSettings(tenantId),
+    enabled: Boolean(tenantId && can("institution.settings.update")),
+  });
 
+  type MpesaDraft = {
+    environment: MpesaEnvironment;
+    businessShortcode: string;
+    consumerKey: string;
+    consumerSecret: string;
+    passkey: string;
+  };
+  const [mpesaDrafts, setMpesaDrafts] = useState<Record<MpesaPaymentMethod, MpesaDraft>>({
+    paybill: { environment: "sandbox", businessShortcode: "", consumerKey: "", consumerSecret: "", passkey: "" },
+    buygoods: { environment: "sandbox", businessShortcode: "", consumerKey: "", consumerSecret: "", passkey: "" },
+  });
+  const [admissionFeeRequired, setAdmissionFeeRequired] = useState(false);
+  const [admissionFeeKes, setAdmissionFeeKes] = useState("0");
+  const [admissionNumberTemplate, setAdmissionNumberTemplate] = useState("{INST_CODE}/{INTAKE_CODE}/{YEAR}/{SEQ:4}");
+  const [admissionSequenceStart, setAdmissionSequenceStart] = useState("1");
   const [themePreset, setThemePreset] = useState<WebsiteThemePreset>("classic_navy");
   const [primaryColor, setPrimaryColor] = useState(membership?.institution.branding.primaryColor ?? "#1E3A8A");
   const [secondaryColor, setSecondaryColor] = useState(membership?.institution.branding.secondaryColor ?? "#0F172A");
@@ -89,6 +125,86 @@ export function InstitutionSetupPage() {
   const [showProgrammes, setShowProgrammes] = useState(DEFAULT_WEBSITE_CONFIG.show_programmes);
   const [showAdmissionsCta, setShowAdmissionsCta] = useState(DEFAULT_WEBSITE_CONFIG.show_admissions_cta);
   const [showAnnouncements, setShowAnnouncements] = useState(DEFAULT_WEBSITE_CONFIG.show_announcements);
+
+  useEffect(() => {
+    if (!mpesaProfilesQuery.data) return;
+    setMpesaDrafts((current) => {
+      const updated = { ...current };
+      for (const profile of mpesaProfilesQuery.data) {
+        updated[profile.payment_method] = {
+          ...updated[profile.payment_method],
+          environment: profile.environment,
+          businessShortcode: profile.business_shortcode,
+        };
+      }
+      return updated;
+    });
+  }, [mpesaProfilesQuery.data]);
+
+  useEffect(() => {
+    const settings = admissionNumberSettingsQuery.data;
+    if (!settings) return;
+    setAdmissionFeeRequired(settings.admission_fee_required);
+    setAdmissionFeeKes(String(settings.admission_fee_kes));
+    setAdmissionNumberTemplate(settings.admission_number_template);
+    setAdmissionSequenceStart(String(settings.admission_sequence_start));
+  }, [admissionNumberSettingsQuery.data]);
+
+  const mpesaConfigMutation = useMutation({
+    mutationFn: (paymentMethod: MpesaPaymentMethod) => {
+      const draft = mpesaDrafts[paymentMethod];
+      return saveMpesaProfile({
+        tenantId,
+        paymentMethod,
+        environment: draft.environment,
+        businessShortcode: draft.businessShortcode,
+        consumerKey: draft.consumerKey,
+        consumerSecret: draft.consumerSecret,
+        passkey: draft.passkey,
+      });
+    },
+    onSuccess: (_result, paymentMethod) => {
+      setFeedback(`${paymentMethod === "paybill" ? "PayBill" : "Buy Goods"} credentials saved securely.`);
+      setMpesaDrafts((current) => ({
+        ...current,
+        [paymentMethod]: {
+          ...current[paymentMethod],
+          consumerKey: "",
+          consumerSecret: "",
+          passkey: "",
+        },
+      }));
+      void queryClient.invalidateQueries({ queryKey: ["mpesa-profile-status", tenantId] });
+    },
+  });
+
+  const saveAdmissionNumberSettingsMutation = useMutation({
+    mutationFn: () => saveAdmissionNumberSettings({
+      tenantId,
+      admissionFeeRequired,
+      admissionFeeKes: Number(admissionFeeKes),
+      admissionNumberTemplate,
+      admissionSequenceStart: Number(admissionSequenceStart),
+    }),
+    onSuccess: () => {
+      setFeedback("Admission fee and numbering settings saved.");
+      void queryClient.invalidateQueries({ queryKey: ["admission-number-settings", tenantId] });
+    },
+  });
+
+  const updateMpesaDraft = (
+    paymentMethod: MpesaPaymentMethod,
+    field: keyof MpesaDraft,
+    value: string
+  ) => {
+    setMpesaDrafts((current) => ({
+      ...current,
+      [paymentMethod]: { ...current[paymentMethod], [field]: value },
+    }));
+  };
+
+  const getMpesaProfileStatus = (paymentMethod: MpesaPaymentMethod): MpesaProfileStatus | undefined =>
+    mpesaProfilesQuery.data?.find((profile) => profile.payment_method === paymentMethod);
 
   useEffect(() => {
     const inst = siteQuery.data?.institution;
@@ -219,6 +335,18 @@ export function InstitutionSetupPage() {
         )}
         {saveDocumentDetailsMutation.error && (
           <ErrorState error={saveDocumentDetailsMutation.error instanceof Error ? saveDocumentDetailsMutation.error.message : "Failed to save school letterhead details."} />
+        )}
+        {mpesaProfilesQuery.error && (
+          <ErrorState error={mpesaProfilesQuery.error instanceof Error ? mpesaProfilesQuery.error.message : "Failed to load M-Pesa setup status."} />
+        )}
+        {admissionNumberSettingsQuery.error && (
+          <ErrorState error={admissionNumberSettingsQuery.error instanceof Error ? admissionNumberSettingsQuery.error.message : "Failed to load admission settings."} />
+        )}
+        {mpesaConfigMutation.error && (
+          <ErrorState error={mpesaConfigMutation.error instanceof Error ? mpesaConfigMutation.error.message : "Failed to save M-Pesa credentials."} />
+        )}
+        {saveAdmissionNumberSettingsMutation.error && (
+          <ErrorState error={saveAdmissionNumberSettingsMutation.error instanceof Error ? saveAdmissionNumberSettingsMutation.error.message : "Failed to save admission settings."} />
         )}
         {siteQuery.error && (
           <ErrorState error={siteQuery.error instanceof Error ? siteQuery.error.message : "Failed to load school website settings."} />
@@ -425,6 +553,193 @@ export function InstitutionSetupPage() {
                   disabled={saveDocumentDetailsMutation.isPending || !tenantId}
                 >
                   {saveDocumentDetailsMutation.isPending ? "Saving letterhead..." : "Save document letterhead"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </ModuleGate>
+
+        <ModuleGate moduleCode="institutions" requiredPermission="institution.settings.update" moduleTitle="M-Pesa Configuration">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <CreditCard className="h-4 w-4 text-emerald-600" />
+                M-Pesa STK Collection Credentials
+              </CardTitle>
+              <CardDescription>
+                Configure PayBill, Buy Goods, or both. Credentials are encrypted in Supabase Vault and are never displayed again after saving.
+                Party A is the payer&apos;s phone number; Party B is the PayBill shortcode or Buy Goods till number configured here.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-5 lg:grid-cols-2">
+              {([
+                { method: "paybill", title: "PayBill", shortcodeLabel: "PayBill shortcode (Party B)" },
+                { method: "buygoods", title: "Buy Goods", shortcodeLabel: "Till number (Party B)" },
+              ] as const).map(({ method, title, shortcodeLabel }) => {
+                const draft = mpesaDrafts[method];
+                const profileStatus = getMpesaProfileStatus(method);
+                const requiredFieldsPresent =
+                  Boolean(draft.businessShortcode.trim()) &&
+                  Boolean(draft.consumerKey.trim()) &&
+                  Boolean(draft.consumerSecret.trim()) &&
+                  Boolean(draft.passkey.trim());
+                return (
+                  <Card key={method} className="border-slate-200 shadow-none dark:border-slate-800">
+                    <CardHeader>
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <CardTitle className="text-base">{title}</CardTitle>
+                          <CardDescription className="mt-1">
+                            {method === "paybill" ? "CustomerPayBillOnline" : "CustomerBuyGoodsOnline"}
+                            {profileStatus?.configured && ` • Current shortcode/till: ${profileStatus.business_shortcode}`}
+                          </CardDescription>
+                        </div>
+                        <Badge tone={profileStatus?.configured ? "success" : "warning"}>
+                          {profileStatus?.configured ? "Configured" : "Not configured"}
+                        </Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <Label>Daraja environment</Label>
+                        <Select
+                          value={draft.environment}
+                          onChange={(event) => updateMpesaDraft(method, "environment", event.target.value)}
+                        >
+                          <option value="sandbox">Sandbox</option>
+                          <option value="production">Production</option>
+                        </Select>
+                      </div>
+                      <div>
+                        <Label>{shortcodeLabel}</Label>
+                        <Input
+                          value={draft.businessShortcode}
+                          onChange={(event) => updateMpesaDraft(method, "businessShortcode", event.target.value)}
+                          autoComplete="off"
+                          maxLength={32}
+                        />
+                      </div>
+                      <div>
+                        <Label>Consumer Key</Label>
+                        <Input
+                          type="password"
+                          autoComplete="new-password"
+                          value={draft.consumerKey}
+                          onChange={(event) => updateMpesaDraft(method, "consumerKey", event.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <Label>Consumer Secret</Label>
+                        <Input
+                          type="password"
+                          autoComplete="new-password"
+                          value={draft.consumerSecret}
+                          onChange={(event) => updateMpesaDraft(method, "consumerSecret", event.target.value)}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Label>STK Passkey</Label>
+                        <Input
+                          type="password"
+                          autoComplete="new-password"
+                          value={draft.passkey}
+                          onChange={(event) => updateMpesaDraft(method, "passkey", event.target.value)}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        className="sm:col-span-2 sm:justify-self-start"
+                        disabled={!tenantId || !requiredFieldsPresent || mpesaConfigMutation.isPending}
+                        onClick={() => mpesaConfigMutation.mutate(method)}
+                      >
+                        {mpesaConfigMutation.isPending ? "Saving credentials..." : `Save ${title} Credentials`}
+                      </Button>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </CardContent>
+          </Card>
+        </ModuleGate>
+
+        <ModuleGate moduleCode="institutions" requiredPermission="institution.settings.update" moduleTitle="Admission Fee and Numbering">
+          <Card>
+            <CardHeader>
+              <CardTitle>Admission fee &amp; admission-number rules</CardTitle>
+              <CardDescription>
+                Admission numbers use a separate sequence for each intake. When the fee gate is enabled, the number is issued only after final approval and confirmed non-cash payment.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form
+                className="grid gap-4 sm:grid-cols-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  saveAdmissionNumberSettingsMutation.mutate();
+                }}
+              >
+                <label className="sm:col-span-2 flex items-start gap-2 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={admissionFeeRequired}
+                    onChange={(event) => setAdmissionFeeRequired(event.target.checked)}
+                    className="mt-1"
+                  />
+                  <span>
+                    <span className="block font-medium">Require admission-fee payment before generating admission numbers</span>
+                    <span className="mt-1 block text-xs text-slate-500">Cash payments never qualify. Finance staff can record verified bank, HELB, bursary, or sponsor payments.</span>
+                  </span>
+                </label>
+                <div>
+                  <Label htmlFor="institution-admission-fee">Admission fee (KES)</Label>
+                  <Input
+                    id="institution-admission-fee"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={admissionFeeKes}
+                    onChange={(event) => setAdmissionFeeKes(event.target.value)}
+                    required={admissionFeeRequired}
+                    disabled={!admissionFeeRequired}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="institution-admission-sequence-start">First number for each intake</Label>
+                  <Input
+                    id="institution-admission-sequence-start"
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={admissionSequenceStart}
+                    onChange={(event) => setAdmissionSequenceStart(event.target.value)}
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label htmlFor="institution-admission-number-format">Admission number format</Label>
+                  <Input
+                    id="institution-admission-number-format"
+                    value={admissionNumberTemplate}
+                    onChange={(event) => setAdmissionNumberTemplate(event.target.value)}
+                    maxLength={80}
+                    required
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Required tokens: {"{INST_CODE}"}, {"{INTAKE_CODE}"}, {"{SEQ:4}"}. Optional: {"{PROG_CODE}"}, {"{YEAR}"}.
+                  </p>
+                </div>
+                <Button
+                  type="submit"
+                  className="sm:col-span-2 sm:justify-self-start"
+                  disabled={
+                    !tenantId ||
+                    saveAdmissionNumberSettingsMutation.isPending ||
+                    (admissionFeeRequired && Number(admissionFeeKes) <= 0) ||
+                    !Number.isInteger(Number(admissionSequenceStart)) ||
+                    Number(admissionSequenceStart) < 1
+                  }
+                >
+                  {saveAdmissionNumberSettingsMutation.isPending ? "Saving admission settings..." : "Save admission settings"}
                 </Button>
               </form>
             </CardContent>

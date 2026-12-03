@@ -38,6 +38,7 @@ const mpesaSchema = z.object({
   student_id: z.string().uuid(),
   phone_number: z.string().min(9),
   amount_kes: z.coerce.number().positive(),
+  payment_method: z.enum(["paybill", "buygoods"]),
 });
 
 const manualSchema = z.object({
@@ -59,7 +60,10 @@ export function FinancePage() {
   const paymentsQuery = useQuery({ queryKey: ["payments", tenantId], queryFn: () => listPayments(tenantId), enabled: Boolean(tenantId) });
   const studentsQuery = useQuery({ queryKey: ["students", tenantId], queryFn: () => listStudents(tenantId), enabled: Boolean(tenantId) });
 
-  const mpesaForm = useForm<z.infer<typeof mpesaSchema>>({ resolver: zodResolver(mpesaSchema) });
+  const mpesaForm = useForm<z.infer<typeof mpesaSchema>>({
+    resolver: zodResolver(mpesaSchema),
+    defaultValues: { payment_method: "paybill" },
+  });
   const manualForm = useForm<z.infer<typeof manualSchema>>({
     resolver: zodResolver(manualSchema),
     defaultValues: { channel: "helb" },
@@ -74,6 +78,7 @@ export function FinancePage() {
         phoneNumber: vals.phone_number,
         amountKes: vals.amount_kes,
         accountReference: student?.admission_number ?? vals.student_id,
+        paymentMethod: vals.payment_method,
       });
     },
     onSuccess: (res) => {
@@ -195,6 +200,13 @@ export function FinancePage() {
                   <div>
                     <Label>Amount (KES)</Label>
                     <Input type="number" {...mpesaForm.register("amount_kes")} placeholder="5000" />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <Label>Collection method</Label>
+                    <Select {...mpesaForm.register("payment_method")}>
+                      <option value="paybill">PayBill</option>
+                      <option value="buygoods">Buy Goods</option>
+                    </Select>
                   </div>
                   <div className="sm:col-span-3">
                     <Button type="submit" disabled={stkMutation.isPending}>Send STK Push</Button>

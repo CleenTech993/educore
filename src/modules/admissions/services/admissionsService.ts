@@ -38,6 +38,11 @@ export interface AdmissionApplicationRow {
   admitted_programme_id: string | null;
   application_fee_kes: number;
   application_fee_paid: boolean;
+  admission_fee_required: boolean;
+  admission_fee_amount_kes: number;
+  admission_fee_paid: boolean;
+  admission_fee_payment_method: "mpesa_stk" | "bank_deposit" | "helb" | "bursary" | "sponsor" | null;
+  admission_fee_paid_at: string | null;
   status: ApplicationStatus;
   departmental_review_status: string | null;
   submitted_at: string;
@@ -134,12 +139,39 @@ export async function submitOnlineApplication(
     admitted_programme_id: null,
     application_fee_kes: 0,
     application_fee_paid: false,
+    admission_fee_required: false,
+    admission_fee_amount_kes: 0,
+    admission_fee_paid: false,
+    admission_fee_payment_method: null,
+    admission_fee_paid_at: null,
     status: "submitted",
     departmental_review_status: "pending",
     submitted_at: new Date().toISOString(),
     workflow_request_status: null,
     current_step_name: null,
     student_admission_number: null,
+  };
+}
+
+export async function recordAdmissionFeePayment(params: {
+  tenantId: string;
+  applicationId: string;
+  paymentMethod: "bank_deposit" | "helb" | "bursary" | "sponsor";
+  externalReference: string;
+}): Promise<{ paymentId: string; admissionNumber: string | null; enrolled: boolean }> {
+  assertTenantContext(params.tenantId);
+  const { data, error } = await getSupabaseClient().rpc("record_admission_fee_payment", {
+    p_tenant_id: params.tenantId,
+    p_application_id: params.applicationId,
+    p_payment_method: params.paymentMethod,
+    p_external_reference: params.externalReference,
+  });
+  if (error) throw new Error(error.message);
+  if (!data?.payment_id) throw new Error("The admission fee payment was not recorded.");
+  return {
+    paymentId: data.payment_id,
+    admissionNumber: data.admission_number ?? null,
+    enrolled: Boolean(data.enrolled),
   };
 }
 

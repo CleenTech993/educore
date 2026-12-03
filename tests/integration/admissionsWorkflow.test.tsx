@@ -89,6 +89,11 @@ const application: AdmissionApplicationRow = {
   admitted_programme_id: null,
   application_fee_kes: 0,
   application_fee_paid: false,
+  admission_fee_required: false,
+  admission_fee_amount_kes: 0,
+  admission_fee_paid: false,
+  admission_fee_payment_method: null,
+  admission_fee_paid_at: null,
   status: "submitted",
   departmental_review_status: "pending",
   submitted_at: "2026-01-01T00:00:00.000Z",
@@ -166,6 +171,18 @@ describe("admissions sequential approvals", () => {
     expect(screen.queryByRole("button", { name: "Submit for approval" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enroll" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+  });
+
+  it("shows the configured admission fee without exposing payment actions to admissions-only staff", async () => {
+    vi.mocked(listAdmissionApplications).mockResolvedValue([{
+      ...application,
+      admission_fee_required: true,
+      admission_fee_amount_kes: 1200,
+    }]);
+    renderPage();
+
+    expect(await screen.findByText(/1,200/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Admission fee" })).not.toBeInTheDocument();
   });
 
   it("uses the enrolled student's admission number on the admission letter", async () => {

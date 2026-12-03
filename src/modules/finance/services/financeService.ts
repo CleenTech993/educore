@@ -1,12 +1,13 @@
 import { getSupabaseClient } from "../../../core/configuration/supabaseClient";
 import { normalizeKenyanPhone, type PaymentInitiationResponse } from "../../../core/integrations/providerAdapters";
 import { assertTenantContext, fetchTenantRows } from "../../../shared/services/tenantQuery";
+import type { MpesaPaymentMethod } from "../../institutions/services/mpesaConfigService";
 
 export interface StudentInvoiceRow {
   id: string;
   tenant_id: string;
   student_id: string;
-  academic_term_id: string;
+  academic_term_id: string | null;
   invoice_number: string;
   total_amount_kes: number;
   paid_amount_kes: number;
@@ -68,26 +69,35 @@ export const listPayments = (tenantId: string) =>
 
 export async function initiateMpesaStkPush(params: {
   tenantId: string;
-  studentId: string;
+  studentId?: string;
+  applicationId?: string;
   phoneNumber: string;
   amountKes: number;
   accountReference: string;
+  paymentMethod?: MpesaPaymentMethod;
 }): Promise<PaymentInitiationResponse> {
   assertTenantContext(params.tenantId);
+  if (Boolean(params.studentId) === Boolean(params.applicationId)) {
+    throw new Error("Provide either a student or an admission application for the STK request.");
+  }
   const normalizedPhone = normalizeKenyanPhone(params.phoneNumber);
   if (params.amountKes <= 0) throw new Error("Payment amount must be greater than KES 0.");
 
   const client = getSupabaseClient();
-  const idempotencyKey = `STK-${params.tenantId.slice(0, 8)}-${params.studentId.slice(0, 8)}-${Date.now()}`;
+  const subjectId = params.studentId ?? params.applicationId;
+  if (!subjectId) throw new Error("The STK request has no payment subject.");
+  const idempotencyKey = `STK-${params.tenantId.slice(0, 8)}-${subjectId.slice(0, 8)}-${Date.now()}`;
 
   const { data, error } = await client.functions.invoke("mpesa-stk-push", {
     body: {
       tenant_id: params.tenantId,
       student_id: params.studentId,
+      admission_application_id: params.applicationId,
       phone_number: normalizedPhone,
       amount_kes: params.amountKes,
       account_reference: params.accountReference,
       idempotency_key: idempotencyKey,
+      payment_method: params.paymentMethod ?? "paybill",
     },
   });
 

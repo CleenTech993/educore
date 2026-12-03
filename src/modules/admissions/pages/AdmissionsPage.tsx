@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Clock, FileDown, UserPlus } from "lucide-react";
+import { Clock, CreditCard, FileDown, Smartphone, UserPlus } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
 import { generateAdmissionLetterPdf, openPdfDocumentInNewTab } from "../../../core/integrations/documentPdfService";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
@@ -22,10 +22,13 @@ import {
 } from "../../../shared/components/ui";
 import { DataTable, type ColumnDef } from "../../../shared/components/DataTable";
 import { ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
-import { formatDateKe } from "../../../shared/utilities/cn";
+import { formatDateKe, formatKes } from "../../../shared/utilities/cn";
 import { listIntakes, listProgrammes } from "../../academics/services/academicsService";
+import { initiateMpesaStkPush } from "../../finance/services/financeService";
+import type { MpesaPaymentMethod } from "../../institutions/services/mpesaConfigService";
 import {
   listAdmissionApplications,
+  recordAdmissionFeePayment,
   submitOnlineApplication,
   submitAdmissionApplicationForApproval,
   updateApplicationWorkflowStatus,
@@ -59,6 +62,11 @@ export function AdmissionsPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [feeApplicationId, setFeeApplicationId] = useState<string | null>(null);
+  const [feePhone, setFeePhone] = useState("");
+  const [feeMpesaMethod, setFeeMpesaMethod] = useState<MpesaPaymentMethod>("paybill");
+  const [feePaymentMethod, setFeePaymentMethod] = useState<"bank_deposit" | "helb" | "bursary" | "sponsor">("bank_deposit");
+  const [feeExternalReference, setFeeExternalReference] = useState("");
 
   const appsQuery = useQuery({ queryKey: ["admissions", tenantId], queryFn: () => listAdmissionApplications(tenantId), enabled: Boolean(tenantId) });
   const progsQuery = useQuery({ queryKey: ["programmes", tenantId], queryFn: () => listProgrammes(tenantId), enabled: Boolean(tenantId) });
@@ -105,6 +113,47 @@ export function AdmissionsPage() {
     onError: (err) => setActionError(err instanceof Error ? err.message : "Failed to submit admission approval"),
   });
 
+  const admissionFeeStkMutation = useMutation({
+    mutationFn: (params: { application: AdmissionApplicationRow; phone: string; paymentMethod: MpesaPaymentMethod }) =>
+      initiateMpesaStkPush({
+        tenantId,
+        applicationId: params.application.id,
+        phoneNumber: params.phone,
+        amountKes: Number(params.application.admission_fee_amount_kes),
+        accountReference: params.application.application_number,
+        paymentMethod: params.paymentMethod,
+      }),
+    onSuccess: (result) => {
+      setActionError(null);
+      setFeedback(result.message);
+      void queryClient.invalidateQueries({ queryKey: ["admissions", tenantId] });
+    },
+    onError: (err) => setActionError(err instanceof Error ? err.message : "Failed to initiate admission-fee STK payment"),
+  });
+
+  const admissionFeeRecordMutation = useMutation({
+    mutationFn: (params: { application: AdmissionApplicationRow; paymentMethod: "bank_deposit" | "helb" | "bursary" | "sponsor"; externalReference: string }) =>
+      recordAdmissionFeePayment({
+        tenantId,
+        applicationId: params.application.id,
+        paymentMethod: params.paymentMethod,
+        externalReference: params.externalReference,
+      }),
+    onSuccess: (result) => {
+      setActionError(null);
+      setFeedback(
+        result.admissionNumber
+          ? `Verified admission fee recorded. Admission number ${result.admissionNumber} issued.`
+          : "Verified admission fee recorded. The admission number will be issued after final admission approval."
+      );
+      setFeeExternalReference("");
+      void queryClient.invalidateQueries({ queryKey: ["admissions", tenantId] });
+      void queryClient.invalidateQueries({ queryKey: ["students", tenantId] });
+      void queryClient.invalidateQueries({ queryKey: ["invoices", tenantId] });
+    },
+    onError: (err) => setActionError(err instanceof Error ? err.message : "Failed to record admission fee payment"),
+  });
+
   const handleDownloadAdmissionLetter = (app: AdmissionApplicationRow) => {
     if (!membership) return;
     const prog = progsQuery.data?.find((p) => p.id === (app.admitted_programme_id ?? app.first_choice_programme_id));
@@ -122,9 +171,19 @@ export function AdmissionsPage() {
   };
 
   const apps = appsQuery.data ?? [];
+  const feeApplication = apps.find((application) => application.id === feeApplicationId) ?? null;
   const columns: ColumnDef<AdmissionApplicationRow>[] = [
     { key: "appNo", header: "App No.", render: (a) => <span className="font-mono text-xs font-semibold">{a.application_number}</span>, exportValue: (a) => a.application_number },
     { key: "name", header: "Applicant", render: (a) => `${a.first_name} ${a.last_name}`, exportValue: (a) => `${a.first_name} ${a.last_name}` },
+    { key: "admissionNo", header: "Admission No.", render: (a) => a.student_admission_number ?? "Not issued", exportValue: (a) => a.student_admission_number ?? "" },
+    {
+      key: "admissionFee",
+      header: "Admission Fee",
+      render: (a) => !a.admission_fee_required
+        ? "Not required"
+        : <span>{formatKes(Number(a.admission_fee_amount_kes))}<span className="block text-xs text-slate-500">{a.admission_fee_paid ? `Paid · ${a.admission_fee_payment_method ?? "verified"}` : "Payment due"}</span></span>,
+      exportValue: (a) => a.admission_fee_required ? `${a.admission_fee_amount_kes} ${a.admission_fee_paid ? "paid" : "due"}` : "not required",
+    },
     { key: "kcse", header: "KCSE", render: (a) => a.kcse_mean_grade ?? "-", exportValue: (a) => a.kcse_mean_grade ?? "" },
     {
       key: "prog",
@@ -170,6 +229,23 @@ export function AdmissionsPage() {
       header: "Workflow Actions",
       render: (a) => (
         <div className="flex flex-wrap gap-1">
+          {a.admission_fee_required &&
+            !a.admission_fee_paid &&
+            !["enrolled", "rejected", "withdrawn"].includes(a.status) &&
+            can("finance.invoices.manage") && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setFeeApplicationId(a.id);
+                  setFeePhone(a.phone);
+                  setFeeExternalReference("");
+                  setActionError(null);
+                }}
+              >
+                <CreditCard className="h-3.5 w-3.5" /> Admission fee
+              </Button>
+            )}
           {a.status === "submitted" && can("admissions.review") && (
             <Button
               size="sm"
@@ -282,24 +358,105 @@ export function AdmissionsPage() {
         {appsQuery.isLoading ? (
           <LoadingState />
         ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle>Applications Queue</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                data={apps}
-                columns={columns}
-                searchPlaceholder="Search by name, app number, ID..."
-                searchFilter={(a, q) =>
-                  `${a.first_name} ${a.last_name} ${a.application_number} ${a.national_id_or_birth_cert}`
-                    .toLowerCase()
-                    .includes(q)
-                }
-                exportFilename="admission-applications.csv"
-              />
-            </CardContent>
-          </Card>
+          <>
+            <Card>
+              <CardHeader>
+                <CardTitle>Applications Queue</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <DataTable
+                  data={apps}
+                  columns={columns}
+                  searchPlaceholder="Search by name, app number, ID..."
+                  searchFilter={(a, q) =>
+                    `${a.first_name} ${a.last_name} ${a.application_number} ${a.national_id_or_birth_cert}`
+                      .toLowerCase()
+                      .includes(q)
+                  }
+                  exportFilename="admission-applications.csv"
+                />
+              </CardContent>
+            </Card>
+            {feeApplication && (
+              <Card>
+                <CardHeader>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <CardTitle className="flex items-center gap-2">
+                        <CreditCard className="h-4 w-4 text-emerald-600" />
+                        Admission fee — {feeApplication.application_number}
+                      </CardTitle>
+                      <CardDescription>
+                        {feeApplication.first_name} {feeApplication.last_name} · Amount due {formatKes(Number(feeApplication.admission_fee_amount_kes))}
+                      </CardDescription>
+                    </div>
+                    <Button type="button" size="sm" variant="outline" onClick={() => setFeeApplicationId(null)}>Close</Button>
+                  </div>
+                </CardHeader>
+                <CardContent className="grid gap-5 lg:grid-cols-2">
+                  <div className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold"><Smartphone className="h-4 w-4" /> M-Pesa STK</h3>
+                    <p className="text-xs text-slate-500">The server charges the configured admission fee and only issues a number after a verified Daraja callback and final approval.</p>
+                    <div>
+                      <Label htmlFor="admission-fee-phone">Applicant phone</Label>
+                      <Input id="admission-fee-phone" value={feePhone} onChange={(event) => setFeePhone(event.target.value)} />
+                    </div>
+                    <div>
+                      <Label htmlFor="admission-fee-mpesa-method">Collection method</Label>
+                      <Select id="admission-fee-mpesa-method" value={feeMpesaMethod} onChange={(event) => setFeeMpesaMethod(event.target.value === "buygoods" ? "buygoods" : "paybill")}>
+                        <option value="paybill">PayBill</option>
+                        <option value="buygoods">Buy Goods</option>
+                      </Select>
+                    </div>
+                    <Button
+                      type="button"
+                      disabled={!feePhone.trim() || admissionFeeStkMutation.isPending || feeApplication.admission_fee_paid}
+                      onClick={() => admissionFeeStkMutation.mutate({
+                        application: feeApplication,
+                        phone: feePhone,
+                        paymentMethod: feeMpesaMethod,
+                      })}
+                    >
+                      {admissionFeeStkMutation.isPending ? "Sending STK prompt..." : "Send admission-fee STK"}
+                    </Button>
+                  </div>
+                  <div className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+                    <h3 className="text-sm font-semibold">Record verified non-cash payment</h3>
+                    <p className="text-xs text-slate-500">Cash is not accepted. The finance officer records the verified bank, HELB, bursary, or sponsor reference for the full fee.</p>
+                    <div>
+                      <Label htmlFor="admission-fee-channel">Payment source</Label>
+                      <Select id="admission-fee-channel" value={feePaymentMethod} onChange={(event) => {
+                        const value = event.target.value;
+                        if (value === "helb" || value === "bursary" || value === "sponsor") setFeePaymentMethod(value);
+                        else setFeePaymentMethod("bank_deposit");
+                      }}>
+                        <option value="bank_deposit">Bank deposit/transfer</option>
+                        <option value="helb">HELB</option>
+                        <option value="bursary">Bursary</option>
+                        <option value="sponsor">Sponsor</option>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="admission-fee-reference">Verified receipt/reference</Label>
+                      <Input id="admission-fee-reference" value={feeExternalReference} onChange={(event) => setFeeExternalReference(event.target.value)} maxLength={80} />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={!feeExternalReference.trim() || admissionFeeRecordMutation.isPending || feeApplication.admission_fee_paid}
+                      onClick={() => admissionFeeRecordMutation.mutate({
+                        application: feeApplication,
+                        paymentMethod: feePaymentMethod,
+                        externalReference: feeExternalReference,
+                      })}
+                    >
+                      {admissionFeeRecordMutation.isPending ? "Recording payment..." : "Record verified payment"}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </>
         )}
       </div>
     </ModuleGate>

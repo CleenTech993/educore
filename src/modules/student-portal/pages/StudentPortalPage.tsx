@@ -4,10 +4,11 @@ import { Award, CheckSquare, CreditCard, FileDown, Smartphone } from "lucide-rea
 import { useAuth } from "../../../core/auth/AuthContext";
 import { generateFeeReceiptPdf, openPdfDocumentInNewTab } from "../../../core/integrations/documentPdfService";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
-import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, KpiCard, Label } from "../../../shared/components/ui";
+import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, KpiCard, Label, Select } from "../../../shared/components/ui";
 import { EmptyState, ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
 import { formatKes } from "../../../shared/utilities/cn";
 import { initiateMpesaStkPush } from "../../finance/services/financeService";
+import type { MpesaPaymentMethod } from "../../institutions/services/mpesaConfigService";
 import { fetchStudentPortalBundle } from "../services/studentPortalService";
 
 export function StudentPortalPage() {
@@ -16,6 +17,7 @@ export function StudentPortalPage() {
   const tenantId = membership?.tenantId ?? "";
   const [phone, setPhone] = useState("");
   const [amount, setAmount] = useState("5000");
+  const [paymentMethod, setPaymentMethod] = useState<MpesaPaymentMethod>("paybill");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
@@ -33,6 +35,7 @@ export function StudentPortalPage() {
         phoneNumber: phone || data!.student!.phone,
         amountKes: Number(amount),
         accountReference: data!.student!.admission_number,
+        paymentMethod,
       }),
     onSuccess: (res) => {
       setErrMsg(null);
@@ -80,7 +83,7 @@ export function StudentPortalPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2"><Smartphone className="h-4 w-4 text-emerald-600" /> Pay Fees via M-Pesa</CardTitle>
-                <CardDescription>Instant STK Push to your Safaricom/Airtel line. Receipts post upon verified callback.</CardDescription>
+                <CardDescription>Choose your school&apos;s collection method. Receipts post upon verified callback.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div>
@@ -91,9 +94,50 @@ export function StudentPortalPage() {
                   <Label>Amount (KES)</Label>
                   <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} />
                 </div>
+                <div>
+                  <Label>Collection method</Label>
+                  <Select
+                    value={paymentMethod}
+                    onChange={(event) => setPaymentMethod(event.target.value === "buygoods" ? "buygoods" : "paybill")}
+                  >
+                    <option value="paybill">PayBill</option>
+                    <option value="buygoods">Buy Goods</option>
+                  </Select>
+                </div>
                 <Button onClick={() => payMutation.mutate()} disabled={payMutation.isPending}>
                   Initiate M-Pesa STK Push
                 </Button>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Fee Statement</CardTitle>
+                <CardDescription>Invoices, payments, and current balances.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {data.invoices.length === 0 ? (
+                  <p className="text-xs text-slate-500">No fee invoices issued.</p>
+                ) : (
+                  data.invoices.map((invoice) => (
+                    <div key={invoice.id} className="rounded border border-slate-200 p-2.5 text-xs dark:border-slate-800">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-mono font-semibold">{invoice.invoice_number}</p>
+                          {data.invoiceItems
+                            .filter((item) => item.invoice_id === invoice.id)
+                            .map((item) => (
+                              <p key={`${invoice.id}-${item.description}`} className="text-slate-500">{item.description}</p>
+                            ))}
+                        </div>
+                        <Badge tone={invoice.status === "paid" ? "success" : "warning"}>{invoice.status}</Badge>
+                      </div>
+                      <p className="mt-1 text-slate-600 dark:text-slate-300">
+                        Billed {formatKes(Number(invoice.total_amount_kes))} · Paid {formatKes(Number(invoice.paid_amount_kes))} · Balance {formatKes(Number(invoice.balance_kes))}
+                      </p>
+                    </div>
+                  ))
+                )}
               </CardContent>
             </Card>
 
