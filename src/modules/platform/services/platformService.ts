@@ -41,7 +41,8 @@ export interface InstitutionApplicationRow {
   institution_name: string;
   proposed_code: string;
   proposed_slug: string;
-  education_model: "tvet" | "university" | "secondary" | "primary";
+  education_model: "tvet" | "university" | "secondary" | "primary" | "mixed";
+  tvet_registration_no: string | null;
   county: string;
   contact_name: string;
   contact_email: string;
@@ -49,6 +50,19 @@ export interface InstitutionApplicationRow {
   requested_plan_code: string;
   status: "pending" | "verified" | "approved" | "rejected";
   created_at: string;
+}
+
+export interface InstitutionRegistrationDetails {
+  applicationId: string;
+  institutionName: string;
+  proposedCode: string;
+  proposedSlug: string;
+  educationModel: "tvet" | "university" | "secondary" | "primary" | "mixed";
+  tvetRegistrationNo: string;
+  county: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
 }
 
 export interface InitialInstitutionAdminApprovalRow {
@@ -271,6 +285,38 @@ export async function rejectInstitutionApplication(applicationId: string, reason
     })
     .eq("id", applicationId);
   if (error) throw new Error(error.message);
+}
+
+export async function updateInstitutionRegistrationDetails(
+  details: InstitutionRegistrationDetails
+): Promise<{ contactEmailChanged: boolean; institutionId: string | null }> {
+  const client = getSupabaseClient();
+  const { data, error } = await client.rpc("update_institution_registration_details", {
+    p_application_id: details.applicationId,
+    p_institution_name: details.institutionName.trim(),
+    p_proposed_code: details.proposedCode.trim().toUpperCase(),
+    p_proposed_slug: details.proposedSlug.trim().toLowerCase(),
+    p_education_model: details.educationModel,
+    p_tvet_registration_no: details.tvetRegistrationNo.trim() || null,
+    p_county: details.county.trim(),
+    p_contact_name: details.contactName.trim(),
+    p_contact_email: details.contactEmail.trim().toLowerCase(),
+    p_contact_phone: details.contactPhone.trim(),
+  });
+
+  if (error) {
+    throw new Error(
+      error.message.includes("update_institution_registration_details")
+        ? `Could not update school details. Apply migration 0019_update_institution_registration_details.sql. (${error.message})`
+        : error.message
+    );
+  }
+
+  const result = data as { contact_email_changed?: boolean; provisioned_institution_id?: string | null };
+  return {
+    contactEmailChanged: Boolean(result.contact_email_changed),
+    institutionId: result.provisioned_institution_id ?? null,
+  };
 }
 
 export async function approveInitialInstitutionAdmin(approvalId: string): Promise<void> {

@@ -14,6 +14,7 @@ import {
   Input,
   KpiCard,
   Label,
+  Select,
 } from "../../../shared/components/ui";
 import { DataTable, type ColumnDef } from "../../../shared/components/DataTable";
 import { ErrorState, LoadingState, PermissionDeniedState, SuccessBanner } from "../../../shared/components/PageStates";
@@ -27,8 +28,10 @@ import {
   rejectInstitutionApplication,
   updateInstitutionLifecycleStatus,
   type InstitutionApplicationRow,
+  type InstitutionRegistrationDetails,
   type InitialInstitutionAdminApprovalRow,
   type PlatformInstitutionRow,
+  updateInstitutionRegistrationDetails,
 } from "../services/platformService";
 
 export function PlatformDashboardPage() {
@@ -39,6 +42,7 @@ export function PlatformDashboardPage() {
   const [supportTenantId, setSupportTenantId] = useState("");
   const [supportTicketRef, setSupportTicketRef] = useState("");
   const [supportReason, setSupportReason] = useState("");
+  const [registrationDraft, setRegistrationDraft] = useState<InstitutionRegistrationDetails | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["platform-overview"],
@@ -68,6 +72,24 @@ export function PlatformDashboardPage() {
     },
     onError: (err) => {
       setActionError(err instanceof Error ? err.message : "Failed to reject application.");
+    },
+  });
+
+  const editRegistrationMutation = useMutation({
+    mutationFn: updateInstitutionRegistrationDetails,
+    onSuccess: (result) => {
+      setActionError(null);
+      setFeedback(
+        result.contactEmailChanged
+          ? "School details saved. The updated contact email will be used for future first-admin onboarding; existing approved admin accounts are unchanged."
+          : "School registration details saved."
+      );
+      setRegistrationDraft(null);
+      void queryClient.invalidateQueries({ queryKey: ["platform-overview"] });
+    },
+    onError: (err) => {
+      setFeedback(null);
+      setActionError(err instanceof Error ? err.message : "Failed to save school details.");
     },
   });
 
@@ -200,6 +222,7 @@ export function PlatformDashboardPage() {
   const appColumns: ColumnDef<InstitutionApplicationRow>[] = [
     { key: "name", header: "Applicant Institution", render: (a) => a.institution_name },
     { key: "code", header: "Proposed Code", render: (a) => <span className="font-mono">{a.proposed_code}</span> },
+    { key: "contact", header: "Application Contact", render: (a) => <span>{a.contact_name}<span className="block text-[11px] text-slate-500">{a.contact_email}</span></span> },
     { key: "plan", header: "Plan", render: (a) => <Badge tone="info">{a.requested_plan_code}</Badge> },
     {
       key: "status",
@@ -212,23 +235,46 @@ export function PlatformDashboardPage() {
     },
     { key: "date", header: "Submitted", render: (a) => formatDateKe(a.created_at) },
     {
-      key: "action",
-      header: "Provision",
-      render: (a) =>
-        a.status === "approved" ? (
-          <span className="text-xs font-medium text-emerald-700">Provisioned</span>
-        ) : a.status === "rejected" ? (
-          <span className="text-xs text-red-600">Rejected</span>
-        ) : (
-          <div className="flex flex-wrap gap-1.5">
-            <Button size="sm" onClick={() => provisionMutation.mutate(a)} disabled={provisionMutation.isPending}>
-              {provisionMutation.isPending ? "Provisioning..." : "Approve & Provision"}
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => rejectMutation.mutate(a.id)} disabled={rejectMutation.isPending}>
-              Reject
-            </Button>
-          </div>
-        ),
+      key: "actions",
+      header: "Actions",
+      render: (a) => (
+        <div className="flex flex-wrap gap-1.5">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              setRegistrationDraft({
+                applicationId: a.id,
+                institutionName: a.institution_name,
+                proposedCode: a.proposed_code,
+                proposedSlug: a.proposed_slug,
+                educationModel: a.education_model,
+                tvetRegistrationNo: a.tvet_registration_no ?? "",
+                county: a.county,
+                contactName: a.contact_name,
+                contactEmail: a.contact_email,
+                contactPhone: a.contact_phone,
+              })
+            }
+          >
+            Edit Details
+          </Button>
+          {a.status === "approved" ? (
+            <span className="self-center text-xs font-medium text-emerald-700">Provisioned</span>
+          ) : a.status === "rejected" ? (
+            <span className="self-center text-xs text-red-600">Rejected</span>
+          ) : (
+            <>
+              <Button size="sm" onClick={() => provisionMutation.mutate(a)} disabled={provisionMutation.isPending}>
+                {provisionMutation.isPending ? "Provisioning..." : "Approve & Provision"}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => rejectMutation.mutate(a.id)} disabled={rejectMutation.isPending}>
+                Reject
+              </Button>
+            </>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -273,6 +319,159 @@ export function PlatformDashboardPage() {
       {feedback && <SuccessBanner message={feedback} />}
       {actionError && <ErrorState title="Platform Action Failed" error={actionError} />}
 
+      {registrationDraft && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-institution-title"
+        >
+          <Card className="my-auto max-h-[92vh] w-full max-w-3xl overflow-y-auto">
+            <CardHeader>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <CardTitle id="edit-institution-title">Edit Institution Registration</CardTitle>
+                  <CardDescription className="mt-1">
+                    Changes to provisioned schools also update their public institution profile. Changing the contact
+                    email does not change an existing administrator account or password.
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setRegistrationDraft(null)}
+                  disabled={editRegistrationMutation.isPending}
+                >
+                  Close
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <form
+                className="grid gap-4 sm:grid-cols-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  editRegistrationMutation.mutate(registrationDraft);
+                }}
+              >
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="edit-institution-name">Institution name</Label>
+                  <Input
+                    id="edit-institution-name"
+                    required
+                    value={registrationDraft.institutionName}
+                    onChange={(event) => setRegistrationDraft({ ...registrationDraft, institutionName: event.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-institution-code">Institution code</Label>
+                  <Input
+                    id="edit-institution-code"
+                    required
+                    minLength={2}
+                    maxLength={12}
+                    pattern="[A-Za-z0-9]+"
+                    value={registrationDraft.proposedCode}
+                    onChange={(event) => setRegistrationDraft({ ...registrationDraft, proposedCode: event.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-institution-slug">School website address</Label>
+                  <Input
+                    id="edit-institution-slug"
+                    required
+                    minLength={3}
+                    maxLength={48}
+                    pattern="[a-z0-9-]+"
+                    value={registrationDraft.proposedSlug}
+                    onChange={(event) => setRegistrationDraft({ ...registrationDraft, proposedSlug: event.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-education-model">Education model</Label>
+                  <Select
+                    id="edit-education-model"
+                    value={registrationDraft.educationModel}
+                    onChange={(event) =>
+                      setRegistrationDraft({
+                        ...registrationDraft,
+                        educationModel: event.target.value as InstitutionRegistrationDetails["educationModel"],
+                      })
+                    }
+                  >
+                    <option value="tvet">TVET</option>
+                    <option value="university">University</option>
+                    <option value="secondary">Secondary</option>
+                    <option value="primary">Primary</option>
+                    <option value="mixed">Mixed</option>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-registration-number">TVET registration number</Label>
+                  <Input
+                    id="edit-registration-number"
+                    value={registrationDraft.tvetRegistrationNo}
+                    onChange={(event) => setRegistrationDraft({ ...registrationDraft, tvetRegistrationNo: event.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-county">County</Label>
+                  <Input
+                    id="edit-county"
+                    required
+                    value={registrationDraft.county}
+                    onChange={(event) => setRegistrationDraft({ ...registrationDraft, county: event.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-contact-name">Contact person</Label>
+                  <Input
+                    id="edit-contact-name"
+                    required
+                    value={registrationDraft.contactName}
+                    onChange={(event) => setRegistrationDraft({ ...registrationDraft, contactName: event.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-contact-email">Contact email</Label>
+                  <Input
+                    id="edit-contact-email"
+                    type="email"
+                    required
+                    value={registrationDraft.contactEmail}
+                    onChange={(event) => setRegistrationDraft({ ...registrationDraft, contactEmail: event.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-contact-phone">Contact phone</Label>
+                  <Input
+                    id="edit-contact-phone"
+                    type="tel"
+                    required
+                    value={registrationDraft.contactPhone}
+                    onChange={(event) => setRegistrationDraft({ ...registrationDraft, contactPhone: event.target.value })}
+                  />
+                </div>
+                <div className="flex justify-end gap-2 sm:col-span-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setRegistrationDraft(null)}
+                    disabled={editRegistrationMutation.isPending}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={editRegistrationMutation.isPending}>
+                    {editRegistrationMutation.isPending ? "Saving..." : "Save School Details"}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard title="Total Institutions" value={data.stats.totalInstitutions} subtitle={`${data.stats.activeInstitutions} active`} icon={<Building2 className="h-4 w-4" />} />
         <KpiCard title="Pending Onboarding" value={data.stats.pendingApplications} subtitle={`${data.stats.suspendedInstitutions} suspended`} icon={<ShieldAlert className="h-4 w-4" />} />
@@ -284,7 +483,9 @@ export function PlatformDashboardPage() {
         <CardHeader>
           <CardTitle>First School Administrator Approvals</CardTitle>
           <CardDescription>
-            Verify the application contact before enabling the first school administrator to assign staff roles.
+            The contact email is shown in Institution Onboarding Applications. This queue appears after that contact
+            creates/confirms an account and signs in to the school admin portal. Review migration 0018 for applications
+            provisioned before the approval workflow was installed.
           </CardDescription>
         </CardHeader>
         <CardContent>

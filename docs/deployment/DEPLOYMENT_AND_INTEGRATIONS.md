@@ -10,7 +10,7 @@ Copy `.env.example` to `.env` and populate:
   - `DOCUMENT_VERIFICATION_SECRET`
 
 ## 2. Cloud SaaS Deployment (Supabase + Vercel)
-1. Apply every migration in order from `supabase/migrations/0001` through the latest migration before deploying the frontend. The initial school administrator approval and staff-role management flows require migration `0017_initial_admin_approval_and_staff_roles.sql`.
+1. Apply every migration in order from `supabase/migrations/0001` through the latest migration before deploying the frontend. The initial school administrator approval and staff-role management flows require migration `0017_initial_admin_approval_and_staff_roles.sql`. Migration `0018_backfill_initial_admin_approvals.sql` also queues application-contact principals provisioned before migration 0017 for approval. Migration `0019_update_institution_registration_details.sql` enables Platform Super Admins to correct registration details and synchronizes them to provisioned institutions.
 2. Seed development tenants if needed (`supabase/seed.sql` — never in production).
 3. Deploy Edge Functions (`supabase/functions/*`).
 4. Deploy frontend to Vercel:
