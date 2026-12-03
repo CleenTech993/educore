@@ -13,6 +13,9 @@ EduCore IMS is structured as a modular monolith with strict domain boundaries un
 ### Public Institution Websites
 Each active institution has a public website at `/i/:slug`. School staff with `institution.settings.update` can customize the logo, theme colors, hero image and copy, mission and vision, and visibility of programmes, admissions calls-to-action, and public notices from Institution Setup. Public content is assembled from the institution's published programmes, departments, campuses, intakes, and announcements.
 
+### Institutional Offices & Reporting
+Institution structure managers maintain a tenant-scoped office hierarchy, optionally associated with campuses, and assign staff memberships to an office and direct supervisor. Database RPCs enforce same-institution references, reject office/reporting cycles, and append assignment changes to the audit log; the existing departments remain academic units.
+
 ### Education Model Abstraction (`src/education-models/`)
 The core platform is decoupled from a single grading or academic calendar structure via `EDUCATION_MODEL_PROFILES`:
 - `tvet` (default): Kenyan TVET / National Polytechnic / VTC (TVET CDACC & KNEC, Artisan/Craft/Certificate/Diploma, CBET Outcomes + Industrial Attachment).

@@ -8,6 +8,7 @@ export interface CampusRow {
   name: string;
   county: string | null;
   is_main: boolean;
+  is_active: boolean;
 }
 
 export interface DepartmentRow {

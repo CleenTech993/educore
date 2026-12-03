@@ -22,6 +22,7 @@ import {
 import { DataTable } from "../../../shared/components/DataTable";
 import { ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
 import { InstitutionImageField } from "../components/InstitutionImageField";
+import { OrganizationStructureManager } from "../components/OrganizationStructureManager";
 import {
   createDepartment,
   createFacility,
@@ -421,6 +422,9 @@ export function InstitutionSetupPage() {
                 />
               </CardContent>
             </Card>
+          </div>
+          <div className="mt-6">
+            <OrganizationStructureManager tenantId={tenantId} />
           </div>
           </ModuleGate>
         )}
