@@ -16,6 +16,8 @@ Each active institution has a public website at `/i/:slug`. School staff with `i
 ### Institutional Offices & Reporting
 Institution structure managers maintain a tenant-scoped office hierarchy, optionally associated with campuses, and assign staff memberships to an office and direct supervisor. Database RPCs enforce same-institution references, reject office/reporting cycles, and append assignment changes to the audit log; the existing departments remain academic units.
 
+Acting office appointments record date-bounded coverage, the acting staff member, an optional substantive office holder, and a reason. Overlapping coverage for an office is prevented, cancellation is audited, and acting appointments do not grant or alter role permissions.
+
 ### Education Model Abstraction (`src/education-models/`)
 The core platform is decoupled from a single grading or academic calendar structure via `EDUCATION_MODEL_PROFILES`:
 - `tvet` (default): Kenyan TVET / National Polytechnic / VTC (TVET CDACC & KNEC, Artisan/Craft/Certificate/Diploma, CBET Outcomes + Industrial Attachment).

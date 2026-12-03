@@ -5,6 +5,7 @@ import { DataTable, type ColumnDef } from "../../../shared/components/DataTable"
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label, Select } from "../../../shared/components/ui";
 import { ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
 import { listCampuses, type CampusRow } from "../services/institutionService";
+import { ActingAppointmentsManager } from "./ActingAppointmentsManager";
 import {
   assignTenantMemberOrg,
   listInstitutionOffices,
@@ -163,6 +164,7 @@ export function OrganizationStructureManager({ tenantId }: { tenantId: string })
       {(officesQuery.isLoading || membersQuery.isLoading || campusesQuery.isLoading) ? (
         <LoadingState message="Loading offices and reporting structure..." />
       ) : (
+        <>
         <div className="grid gap-6 xl:grid-cols-2">
           <Card>
             <CardHeader>
@@ -335,6 +337,12 @@ export function OrganizationStructureManager({ tenantId }: { tenantId: string })
             </CardContent>
           </Card>
         </div>
+        <ActingAppointmentsManager
+          tenantId={tenantId}
+          offices={officesQuery.data ?? []}
+          members={membersQuery.data ?? []}
+        />
+        </>
       )}
     </div>
   );

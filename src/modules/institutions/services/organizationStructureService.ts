@@ -38,6 +38,20 @@ export interface InstitutionOrgMember {
   reports_to_name: string | null;
 }
 
+export interface InstitutionActingAppointment {
+  appointment_id: string;
+  office_id: string;
+  office_name: string;
+  substantive_membership_id: string | null;
+  substantive_name: string | null;
+  acting_membership_id: string;
+  acting_name: string;
+  starts_on: string;
+  ends_on: string;
+  reason: string;
+  status: "scheduled" | "active" | "completed" | "cancelled";
+}
+
 export async function listInstitutionOffices(tenantId: string): Promise<InstitutionOffice[]> {
   assertTenantContext(tenantId);
   const { data, error } = await getSupabaseClient().rpc("list_institution_offices", {
@@ -94,6 +108,55 @@ export async function assignTenantMemberOrg(params: {
     p_membership_id: params.membershipId,
     p_office_id: params.officeId,
     p_reports_to_membership_id: params.reportsToMembershipId,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function listInstitutionActingAppointments(
+  tenantId: string
+): Promise<InstitutionActingAppointment[]> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("list_institution_acting_appointments", {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as InstitutionActingAppointment[];
+}
+
+export async function createInstitutionActingAppointment(params: {
+  tenantId: string;
+  officeId: string;
+  substantiveMembershipId: string | null;
+  actingMembershipId: string;
+  startsOn: string;
+  endsOn: string;
+  reason: string;
+}): Promise<string> {
+  assertTenantContext(params.tenantId);
+  const { data, error } = await getSupabaseClient().rpc("create_institution_acting_appointment", {
+    p_tenant_id: params.tenantId,
+    p_office_id: params.officeId,
+    p_substantive_membership_id: params.substantiveMembershipId,
+    p_acting_membership_id: params.actingMembershipId,
+    p_starts_on: params.startsOn,
+    p_ends_on: params.endsOn,
+    p_reason: params.reason.trim(),
+  });
+  if (error) throw new Error(error.message);
+  if (typeof data !== "string") throw new Error("The acting appointment operation returned no appointment ID.");
+  return data;
+}
+
+export async function cancelInstitutionActingAppointment(params: {
+  tenantId: string;
+  appointmentId: string;
+  reason: string;
+}): Promise<void> {
+  assertTenantContext(params.tenantId);
+  const { error } = await getSupabaseClient().rpc("cancel_institution_acting_appointment", {
+    p_tenant_id: params.tenantId,
+    p_appointment_id: params.appointmentId,
+    p_cancellation_reason: params.reason.trim(),
   });
   if (error) throw new Error(error.message);
 }

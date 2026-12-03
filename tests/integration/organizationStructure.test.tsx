@@ -5,6 +5,7 @@ import { OrganizationStructureManager } from "../../src/modules/institutions/com
 import { listCampuses } from "../../src/modules/institutions/services/institutionService";
 import {
   assignTenantMemberOrg,
+  listInstitutionActingAppointments,
   listInstitutionOffices,
   listTenantOrgMembers,
   saveInstitutionOffice,
@@ -16,6 +17,7 @@ vi.mock("../../src/modules/institutions/services/institutionService", () => ({
 
 vi.mock("../../src/modules/institutions/services/organizationStructureService", () => ({
   assignTenantMemberOrg: vi.fn(),
+  listInstitutionActingAppointments: vi.fn(),
   listInstitutionOffices: vi.fn(),
   listTenantOrgMembers: vi.fn(),
   saveInstitutionOffice: vi.fn(),
@@ -78,6 +80,7 @@ describe("institution office and reporting structure", () => {
     vi.mocked(listCampuses).mockResolvedValue([]);
     vi.mocked(listInstitutionOffices).mockResolvedValue([]);
     vi.mocked(listTenantOrgMembers).mockResolvedValue(members);
+    vi.mocked(listInstitutionActingAppointments).mockResolvedValue([]);
     vi.mocked(saveInstitutionOffice).mockResolvedValue("office-new");
     vi.mocked(assignTenantMemberOrg).mockResolvedValue(undefined);
   });
@@ -110,7 +113,7 @@ describe("institution office and reporting structure", () => {
     fireEvent.change(await screen.findByLabelText("Staff member"), {
       target: { value: "membership-alice" },
     });
-    fireEvent.change(screen.getByLabelText("Office"), {
+    fireEvent.change(screen.getByLabelText("Office", { selector: "#org-member-office" }), {
       target: { value: "office-finance" },
     });
     fireEvent.change(screen.getByLabelText("Reports directly to"), {
