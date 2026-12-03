@@ -139,7 +139,14 @@ export function InstitutionWorkflowsPage() {
   });
 
   const decisionMutation = useMutation({
-    mutationFn: ({ requestId, decision }: { requestId: string; decision: "approved" | "rejected" }) =>
+    mutationFn: ({
+      requestId,
+      decision,
+    }: {
+      requestId: string;
+      decision: "approved" | "rejected";
+      entityType: string;
+    }) =>
       decideInstitutionWorkflowRequest({
         tenantId,
         requestId,
@@ -150,6 +157,16 @@ export function InstitutionWorkflowsPage() {
       setFeedback(`Request ${variables.decision}.`);
       setDecisionComments((current) => ({ ...current, [variables.requestId]: "" }));
       await invalidateWorkflowData();
+      if (variables.entityType === "purchase_requisition") {
+        await queryClient.invalidateQueries({ queryKey: ["requisitions", tenantId] });
+      } else if (variables.entityType === "staff_leave") {
+        await queryClient.invalidateQueries({ queryKey: ["leaves", tenantId] });
+      } else if (variables.entityType === "admission_application") {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["admissions", tenantId] }),
+          queryClient.invalidateQueries({ queryKey: ["students", tenantId] }),
+        ]);
+      }
     },
   });
 
@@ -228,7 +245,11 @@ export function InstitutionWorkflowsPage() {
               type="button"
               size="sm"
               disabled={(decisionComments[item.request_id] ?? "").trim().length < 3 || decisionMutation.isPending}
-              onClick={() => decisionMutation.mutate({ requestId: item.request_id, decision: "approved" })}
+              onClick={() => decisionMutation.mutate({
+                requestId: item.request_id,
+                decision: "approved",
+                entityType: item.entity_type,
+              })}
             >
               Approve
             </Button>
@@ -237,7 +258,11 @@ export function InstitutionWorkflowsPage() {
               size="sm"
               variant="outline"
               disabled={(decisionComments[item.request_id] ?? "").trim().length < 3 || decisionMutation.isPending}
-              onClick={() => decisionMutation.mutate({ requestId: item.request_id, decision: "rejected" })}
+              onClick={() => decisionMutation.mutate({
+                requestId: item.request_id,
+                decision: "rejected",
+                entityType: item.entity_type,
+              })}
             >
               Reject
             </Button>

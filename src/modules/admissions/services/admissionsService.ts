@@ -1,5 +1,5 @@
 import { getSupabaseClient } from "../../../core/configuration/supabaseClient";
-import { assertTenantContext, fetchTenantRows } from "../../../shared/services/tenantQuery";
+import { assertTenantContext } from "../../../shared/services/tenantQuery";
 
 export type ApplicationStatus =
   | "draft"
@@ -41,6 +41,9 @@ export interface AdmissionApplicationRow {
   status: ApplicationStatus;
   departmental_review_status: string | null;
   submitted_at: string;
+  workflow_request_status: "pending" | "approved" | "rejected" | "cancelled" | null;
+  current_step_name: string | null;
+  student_admission_number: string | null;
 }
 
 export interface SubmitApplicationInput {
@@ -72,11 +75,14 @@ export function generateApplicationNumber(instCode: string): string {
   return `${instCode}/APP/${year}/${suffix}`;
 }
 
-export const listAdmissionApplications = (tenantId: string) =>
-  fetchTenantRows<AdmissionApplicationRow>(tenantId, "admission_applications", "*", {
-    column: "submitted_at",
-    ascending: false,
+export async function listAdmissionApplications(tenantId: string): Promise<AdmissionApplicationRow[]> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("list_admission_applications", {
+    p_tenant_id: tenantId,
   });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as AdmissionApplicationRow[];
+}
 
 export async function submitOnlineApplication(
   instCode: string,
@@ -131,52 +137,38 @@ export async function submitOnlineApplication(
     status: "submitted",
     departmental_review_status: "pending",
     submitted_at: new Date().toISOString(),
+    workflow_request_status: null,
+    current_step_name: null,
+    student_admission_number: null,
   };
 }
 
 export async function updateApplicationWorkflowStatus(
   tenantId: string,
   applicationId: string,
-  status: Exclude<ApplicationStatus, "enrolled">,
+  status: "under_verification" | "departmental_review" | "waitlisted",
   notes?: string
 ): Promise<void> {
   assertTenantContext(tenantId);
-  const client = getSupabaseClient();
-  const { error } = await client
-    .from("admission_applications")
-    .update({
-      status,
-      verification_notes: notes ?? null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("tenant_id", tenantId)
-    .eq("id", applicationId);
+  const { error } = await getSupabaseClient().rpc("update_admission_application_review_status", {
+    p_tenant_id: tenantId,
+    p_application_id: applicationId,
+    p_status: status,
+    p_notes: notes ?? null,
+  });
   if (error) throw new Error(error.message);
 }
 
-export async function approveAndEnrollApplicant(params: {
-  tenantId: string;
-  applicationId: string;
-  programmeId: string;
-  campusId: string;
-  cohortId?: string;
-}): Promise<{
-  student_id: string;
-  admission_number: string;
-  admission_letter_doc_id: string;
-  reference_number: string;
-}> {
-  assertTenantContext(params.tenantId);
-  const client = getSupabaseClient();
-  const { data, error } = await client.functions.invoke("admission-approve", {
-    body: {
-      tenant_id: params.tenantId,
-      application_id: params.applicationId,
-      admitted_programme_id: params.programmeId,
-      campus_id: params.campusId,
-      cohort_id: params.cohortId ?? null,
-    },
+export async function submitAdmissionApplicationForApproval(
+  tenantId: string,
+  applicationId: string
+): Promise<string> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("submit_admission_application_for_approval", {
+    p_tenant_id: tenantId,
+    p_application_id: applicationId,
   });
   if (error) throw new Error(error.message);
-  return data.enrollment;
+  if (typeof data !== "string") throw new Error("The admission approval request returned no request ID.");
+  return data;
 }

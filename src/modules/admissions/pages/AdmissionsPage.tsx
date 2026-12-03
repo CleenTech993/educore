@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Check, Clock, FileDown, UserPlus, XCircle } from "lucide-react";
+import { Clock, FileDown, UserPlus } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
 import { generateAdmissionLetterPdf } from "../../../core/integrations/documentPdfService";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
@@ -23,12 +23,11 @@ import {
 import { DataTable, type ColumnDef } from "../../../shared/components/DataTable";
 import { ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
 import { formatDateKe } from "../../../shared/utilities/cn";
-import { listCampuses } from "../../institutions/services/institutionService";
 import { listIntakes, listProgrammes } from "../../academics/services/academicsService";
 import {
-  approveAndEnrollApplicant,
   listAdmissionApplications,
   submitOnlineApplication,
+  submitAdmissionApplicationForApproval,
   updateApplicationWorkflowStatus,
   type AdmissionApplicationRow,
 } from "../services/admissionsService";
@@ -64,7 +63,6 @@ export function AdmissionsPage() {
   const appsQuery = useQuery({ queryKey: ["admissions", tenantId], queryFn: () => listAdmissionApplications(tenantId), enabled: Boolean(tenantId) });
   const progsQuery = useQuery({ queryKey: ["programmes", tenantId], queryFn: () => listProgrammes(tenantId), enabled: Boolean(tenantId) });
   const intakesQuery = useQuery({ queryKey: ["intakes", tenantId], queryFn: () => listIntakes(tenantId), enabled: Boolean(tenantId) });
-  const campusesQuery = useQuery({ queryKey: ["campuses", tenantId], queryFn: () => listCampuses(tenantId), enabled: Boolean(tenantId) });
 
   const form = useForm<z.infer<typeof applySchema>>({
     resolver: zodResolver(applySchema),
@@ -85,7 +83,7 @@ export function AdmissionsPage() {
   });
 
   const workflowMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: "under_verification" | "departmental_review" | "waitlisted" | "rejected" }) =>
+    mutationFn: ({ id, status }: { id: string; status: "under_verification" | "departmental_review" | "waitlisted" }) =>
       updateApplicationWorkflowStatus(tenantId, id, status),
     onSuccess: () => {
       setFeedback("Application workflow stage updated.");
@@ -94,24 +92,17 @@ export function AdmissionsPage() {
     onError: (err) => setActionError(err instanceof Error ? err.message : "Failed to update status"),
   });
 
-  const approveMutation = useMutation({
-    mutationFn: async (app: AdmissionApplicationRow) => {
-      const mainCampus = campusesQuery.data?.[0];
-      if (!mainCampus) throw new Error("Configure at least one campus before enrolling students.");
-      return approveAndEnrollApplicant({
-        tenantId,
-        applicationId: app.id,
-        programmeId: app.first_choice_programme_id,
-        campusId: mainCampus.id,
-      });
-    },
-    onSuccess: (res) => {
-      setFeedback(`Approved & Enrolled! Student Admission Number: ${res.admission_number}`);
+  const approvalMutation = useMutation({
+    mutationFn: (app: AdmissionApplicationRow) =>
+      submitAdmissionApplicationForApproval(tenantId, app.id),
+    onSuccess: () => {
+      setFeedback("Application submitted for sequential admission approval.");
       setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ["admissions", tenantId] });
-      void queryClient.invalidateQueries({ queryKey: ["students", tenantId] });
+      void queryClient.invalidateQueries({ queryKey: ["institution-workflow-inbox", tenantId] });
+      void queryClient.invalidateQueries({ queryKey: ["my-institution-workflow-requests", tenantId] });
     },
-    onError: (err) => setActionError(err instanceof Error ? err.message : "Enrollment failed"),
+    onError: (err) => setActionError(err instanceof Error ? err.message : "Failed to submit admission approval"),
   });
 
   const handleDownloadAdmissionLetter = (app: AdmissionApplicationRow) => {
@@ -121,7 +112,7 @@ export function AdmissionsPage() {
     const { blob } = generateAdmissionLetterPdf({
       institution: membership.institution,
       applicantName: `${app.first_name} ${app.last_name}`,
-      admissionNumber: app.application_number,
+      admissionNumber: app.student_admission_number ?? app.application_number,
       programmeName: prog?.name ?? "TVET Programme",
       intakeName: intake?.name ?? "Current Intake",
       reportingDate: intake?.reporting_date ?? new Date().toISOString().slice(0, 10),
@@ -160,6 +151,20 @@ export function AdmissionsPage() {
       ),
       exportValue: (a) => a.status,
     },
+    {
+      key: "approval",
+      header: "Approval",
+      render: (a) =>
+        a.workflow_request_status === "pending"
+          ? `Awaiting ${a.current_step_name ?? "approval"}`
+          : a.workflow_request_status === "cancelled"
+          ? "Approval cancelled"
+          : a.workflow_request_status === "rejected"
+          ? "Rejected"
+          : a.workflow_request_status === "approved"
+          ? "Approved"
+          : "Not submitted",
+    },
     { key: "date", header: "Submitted", render: (a) => formatDateKe(a.submitted_at), exportValue: (a) => a.submitted_at },
     {
       key: "actions",
@@ -167,20 +172,24 @@ export function AdmissionsPage() {
       render: (a) => (
         <div className="flex flex-wrap gap-1">
           {a.status === "submitted" && can("admissions.review") && (
-            <Button size="sm" variant="outline" onClick={() => workflowMutation.mutate({ id: a.id, status: "departmental_review" })}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={workflowMutation.isPending}
+              onClick={() => workflowMutation.mutate({ id: a.id, status: "departmental_review" })}
+            >
               Verify
             </Button>
           )}
-          {(a.status === "submitted" || a.status === "departmental_review" || a.status === "waitlisted") && can("admissions.approve") && (
-            <>
-              <Button size="sm" onClick={() => approveMutation.mutate(a)} disabled={approveMutation.isPending}>
-                <Check className="h-3.5 w-3.5" /> Enroll
+          {["submitted", "under_verification", "departmental_review", "waitlisted"].includes(a.status) &&
+            can("admissions.approve") &&
+            a.workflow_request_status !== "pending" &&
+            a.workflow_request_status !== "approved" &&
+            a.workflow_request_status !== "rejected" && (
+              <Button size="sm" onClick={() => approvalMutation.mutate(a)} disabled={approvalMutation.isPending}>
+                Submit for approval
               </Button>
-              <Button size="sm" variant="destructive" onClick={() => workflowMutation.mutate({ id: a.id, status: "rejected" })}>
-                <XCircle className="h-3.5 w-3.5" />
-              </Button>
-            </>
-          )}
+            )}
           {(a.status === "enrolled" || a.status === "approved") && (
             <Button size="sm" variant="outline" onClick={() => handleDownloadAdmissionLetter(a)}>
               <FileDown className="h-3.5 w-3.5" /> Letter
@@ -209,6 +218,7 @@ export function AdmissionsPage() {
 
         {feedback && <SuccessBanner message={feedback} />}
         {actionError && <ErrorState error={actionError} />}
+        {appsQuery.error instanceof Error && <ErrorState error={appsQuery.error.message} />}
 
         <div className="grid gap-4 sm:grid-cols-4">
           <KpiCard title="Total Applications" value={apps.length} />
