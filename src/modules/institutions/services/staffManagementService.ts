@@ -8,6 +8,20 @@ export interface TenantRoleOption {
   hierarchy_level: number;
 }
 
+export interface TenantRoleDefinition extends TenantRoleOption {
+  description: string | null;
+  is_system: boolean;
+  permission_codes: string[];
+}
+
+export interface RolePermissionOption {
+  code: string;
+  module_code: string;
+  action: string;
+  description: string;
+  is_sensitive: boolean;
+}
+
 export interface TenantStaffRow {
   membership_id: string;
   user_id: string;
@@ -32,6 +46,47 @@ export async function listAssignableTenantRoles(tenantId: string): Promise<Tenan
   return ((data ?? []) as TenantRoleOption[]).filter(
     (role) => !["principal", "student", "guardian"].includes(role.code)
   );
+}
+
+export async function listManageableTenantRoles(tenantId: string): Promise<TenantRoleDefinition[]> {
+  assertTenantContext(tenantId);
+  const client = getSupabaseClient();
+  const { data, error } = await client.rpc("list_custom_tenant_roles", {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as TenantRoleDefinition[];
+}
+
+export async function listRolePermissionCatalog(tenantId: string): Promise<RolePermissionOption[]> {
+  assertTenantContext(tenantId);
+  const client = getSupabaseClient();
+  const { data, error } = await client.rpc("list_role_permission_catalog", {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as RolePermissionOption[];
+}
+
+export async function saveCustomTenantRole(params: {
+  tenantId: string;
+  roleId: string | null;
+  name: string;
+  description: string;
+  hierarchyLevel: number;
+  permissionCodes: string[];
+}): Promise<void> {
+  assertTenantContext(params.tenantId);
+  const client = getSupabaseClient();
+  const { error } = await client.rpc("save_custom_tenant_role", {
+    p_tenant_id: params.tenantId,
+    p_role_id: params.roleId,
+    p_name: params.name.trim(),
+    p_description: params.description.trim() || null,
+    p_hierarchy_level: params.hierarchyLevel,
+    p_permission_codes: params.permissionCodes,
+  });
+  if (error) throw new Error(error.message);
 }
 
 export async function listTenantStaff(tenantId: string): Promise<TenantStaffRow[]> {

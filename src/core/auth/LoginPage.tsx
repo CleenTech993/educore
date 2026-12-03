@@ -317,7 +317,7 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
                     <p className="mt-1">
                       Set <code className="font-mono">VITE_SUPABASE_URL</code> and{" "}
                       <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> and apply migrations{" "}
-                      <code className="font-mono">0001</code>–<code className="font-mono">0023</code>.
+                      <code className="font-mono">0001</code>–<code className="font-mono">0024</code>.
                     </p>
                   </div>
                 </div>
