@@ -206,6 +206,11 @@ export function InstitutionWorkflowsPage() {
   const inboxColumns: ColumnDef<WorkflowInboxItem>[] = [
     { key: "title", header: "Request", render: (item) => <span className="font-medium">{item.title}</span> },
     { key: "workflow", header: "Workflow / requester", render: (item) => `${item.workflow_name} / ${item.submitter_name}` },
+    {
+      key: "description",
+      header: "Request details",
+      render: (item) => <span className="whitespace-pre-wrap break-words">{item.description}</span>,
+    },
     { key: "step", header: "Current step", render: (item) => `${item.current_step_order}. ${item.current_step_name}` },
     {
       key: "decision",

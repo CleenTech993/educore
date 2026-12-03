@@ -194,7 +194,7 @@ describe("institution approval workflows", () => {
       request_id: "request-1",
       workflow_name: "Purchase approval",
       title: "Workshop tools",
-      description: "Purchase tools for the workshop.",
+      description: "Estimated total: KES 12000. Items: workshop tools.",
       submitted_by: "requester-id",
       submitter_name: "Requester",
       submitted_at: "2026-12-03T08:00:00Z",
@@ -205,6 +205,7 @@ describe("institution approval workflows", () => {
     }]);
     renderPage();
 
+    expect(await screen.findByText("Estimated total: KES 12000. Items: workshop tools.")).toBeInTheDocument();
     const approveButton = await screen.findByRole("button", { name: "Approve" });
     expect(approveButton).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Decision comment for Workshop tools"), {
