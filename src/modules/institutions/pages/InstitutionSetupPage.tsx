@@ -35,6 +35,7 @@ import {
 import {
   DEFAULT_WEBSITE_CONFIG,
   fetchPublicInstitutionWebsite,
+  updateInstitutionDocumentDetails,
   updateInstitutionWebsiteAndTheme,
   WEBSITE_THEME_PRESETS,
   type WebsiteThemePreset,
@@ -72,6 +73,10 @@ export function InstitutionSetupPage() {
   const [secondaryColor, setSecondaryColor] = useState(membership?.institution.branding.secondaryColor ?? "#0F172A");
   const [accentColor, setAccentColor] = useState(membership?.institution.branding.accentColor ?? "#0284C7");
   const [logoUrl, setLogoUrl] = useState(membership?.institution.branding.logoUrl ?? "");
+  const [postalAddress, setPostalAddress] = useState(membership?.institution.postalAddress ?? "");
+  const [physicalAddress, setPhysicalAddress] = useState(membership?.institution.physicalAddress ?? "");
+  const [contactEmail, setContactEmail] = useState(membership?.institution.email ?? "");
+  const [contactPhone, setContactPhone] = useState(membership?.institution.phone ?? "");
   const [motto, setMotto] = useState(DEFAULT_WEBSITE_CONFIG.motto);
   const [heroBadge, setHeroBadge] = useState(DEFAULT_WEBSITE_CONFIG.hero_badge);
   const [heroTitle, setHeroTitle] = useState(DEFAULT_WEBSITE_CONFIG.hero_title);
@@ -106,6 +111,13 @@ export function InstitutionSetupPage() {
     setShowAdmissionsCta(inst.website_config.show_admissions_cta);
     setShowAnnouncements(inst.website_config.show_announcements);
   }, [siteQuery.data]);
+
+  useEffect(() => {
+    setPostalAddress(membership?.institution.postalAddress ?? "");
+    setPhysicalAddress(membership?.institution.physicalAddress ?? "");
+    setContactEmail(membership?.institution.email ?? "");
+    setContactPhone(membership?.institution.phone ?? "");
+  }, [membership?.institution.id]);
 
   const deptForm = useForm<z.infer<typeof deptSchema>>({ resolver: zodResolver(deptSchema) });
   const facForm = useForm<z.infer<typeof facilitySchema>>({ resolver: zodResolver(facilitySchema), defaultValues: { facility_type: "workshop", capacity: 30 } });
@@ -160,6 +172,20 @@ export function InstitutionSetupPage() {
     },
   });
 
+  const saveDocumentDetailsMutation = useMutation({
+    mutationFn: () => updateInstitutionDocumentDetails({
+      tenantId,
+      postalAddress,
+      physicalAddress,
+      email: contactEmail,
+      phone: contactPhone,
+    }),
+    onSuccess: async () => {
+      setFeedback("School document letterhead details updated.");
+      await reloadSession();
+    },
+  });
+
   const applyPreset = (preset: WebsiteThemePreset) => {
     setThemePreset(preset);
     const p = WEBSITE_THEME_PRESETS[preset];
@@ -190,6 +216,9 @@ export function InstitutionSetupPage() {
         {feedback && <SuccessBanner message={feedback} />}
         {saveWebsiteMutation.error && (
           <ErrorState error={saveWebsiteMutation.error instanceof Error ? saveWebsiteMutation.error.message : "Failed to save school website changes."} />
+        )}
+        {saveDocumentDetailsMutation.error && (
+          <ErrorState error={saveDocumentDetailsMutation.error instanceof Error ? saveDocumentDetailsMutation.error.message : "Failed to save school letterhead details."} />
         )}
         {siteQuery.error && (
           <ErrorState error={siteQuery.error instanceof Error ? siteQuery.error.message : "Failed to load school website settings."} />
@@ -329,6 +358,77 @@ export function InstitutionSetupPage() {
             </div>
           </CardContent>
         </Card>
+        </ModuleGate>
+
+        <ModuleGate moduleCode="institutions" requiredPermission="institution.settings.update" moduleTitle="Document Letterhead">
+          <Card>
+            <CardHeader>
+              <CardTitle>Generated document letterhead</CardTitle>
+              <CardDescription>
+                These details appear with the school logo on admission letters, fee receipts, transcripts, printed reports, and student ID cards.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form
+                className="grid gap-4 sm:grid-cols-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  saveDocumentDetailsMutation.mutate();
+                }}
+              >
+                <div className="space-y-1">
+                  <Label htmlFor="institution-postal-address">P.O. Box</Label>
+                  <Input
+                    id="institution-postal-address"
+                    value={postalAddress}
+                    onChange={(event) => setPostalAddress(event.target.value)}
+                    required
+                    maxLength={160}
+                    placeholder="12345-00100, Nairobi"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="institution-physical-address">Physical address</Label>
+                  <Input
+                    id="institution-physical-address"
+                    value={physicalAddress}
+                    onChange={(event) => setPhysicalAddress(event.target.value)}
+                    maxLength={500}
+                    placeholder="Street, town, county"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="institution-document-email">Official email</Label>
+                  <Input
+                    id="institution-document-email"
+                    type="email"
+                    value={contactEmail}
+                    onChange={(event) => setContactEmail(event.target.value)}
+                    required
+                    maxLength={180}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="institution-document-phone">Official contact number</Label>
+                  <Input
+                    id="institution-document-phone"
+                    type="tel"
+                    value={contactPhone}
+                    onChange={(event) => setContactPhone(event.target.value)}
+                    required
+                    maxLength={40}
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  className="sm:col-span-2 sm:justify-self-start"
+                  disabled={saveDocumentDetailsMutation.isPending || !tenantId}
+                >
+                  {saveDocumentDetailsMutation.isPending ? "Saving letterhead..." : "Save document letterhead"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
         </ModuleGate>
 
         {(campusesQuery.isLoading || deptsQuery.isLoading) ? (

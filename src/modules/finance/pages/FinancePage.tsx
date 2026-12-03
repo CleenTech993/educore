@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { FileDown, Receipt, Smartphone, Wallet } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
-import { generateFeeReceiptPdf } from "../../../core/integrations/documentPdfService";
+import { generateFeeReceiptPdf, openPdfDocumentInNewTab } from "../../../core/integrations/documentPdfService";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
 import {
   Badge,
@@ -110,7 +110,8 @@ export function FinancePage() {
   const handleDownloadReceipt = (p: StudentPaymentRow) => {
     if (!membership) return;
     const student = studentsQuery.data?.find((s) => s.id === p.student_id);
-    const { blob } = generateFeeReceiptPdf({
+    setErrMessage(null);
+    openPdfDocumentInNewTab(() => generateFeeReceiptPdf({
       institution: membership.institution,
       studentName: student ? `${student.first_name} ${student.last_name}` : p.student_id,
       admissionNumber: student?.admission_number ?? p.student_id,
@@ -119,8 +120,7 @@ export function FinancePage() {
       channel: p.funding_source,
       externalRef: p.receipt_number,
       balanceKes: 0,
-    });
-    window.open(URL.createObjectURL(blob), "_blank");
+    }), setErrMessage);
   };
 
   const invoiceCols: ColumnDef<StudentInvoiceRow>[] = [

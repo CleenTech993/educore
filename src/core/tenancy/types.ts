@@ -60,6 +60,7 @@ export interface Institution {
   phone: string;
   county: string;
   physicalAddress?: string;
+  postalAddress?: string;
   subdomain?: string;
   customDomain?: string;
   tvetCdaccCode?: string;

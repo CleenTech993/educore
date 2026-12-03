@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Award, CheckSquare, CreditCard, FileDown, Smartphone } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
-import { generateFeeReceiptPdf } from "../../../core/integrations/documentPdfService";
+import { generateFeeReceiptPdf, openPdfDocumentInNewTab } from "../../../core/integrations/documentPdfService";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, KpiCard, Label } from "../../../shared/components/ui";
 import { EmptyState, ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
@@ -115,18 +115,19 @@ export function StudentPortalPage() {
                         size="sm"
                         variant="outline"
                         onClick={() => {
-                          if (!membership || !data.student) return;
-                          const { blob } = generateFeeReceiptPdf({
+                          const student = data.student;
+                          if (!membership || !student) return;
+                          setErrMsg(null);
+                          openPdfDocumentInNewTab(() => generateFeeReceiptPdf({
                             institution: membership.institution,
-                            studentName: `${data.student.first_name} ${data.student.last_name}`,
-                            admissionNumber: data.student.admission_number,
+                            studentName: `${student.first_name} ${student.last_name}`,
+                            admissionNumber: student.admission_number,
                             receiptNumber: p.receipt_number,
                             amountKes: Number(p.amount_kes),
                             channel: p.funding_source,
                             externalRef: p.receipt_number,
                             balanceKes: data.balanceSummary.balance,
-                          });
-                          window.open(URL.createObjectURL(blob), "_blank");
+                          }), setErrMsg);
                         }}
                       >
                         <FileDown className="h-3.5 w-3.5" /> Receipt

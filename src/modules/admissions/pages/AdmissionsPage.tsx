@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Clock, FileDown, UserPlus } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
-import { generateAdmissionLetterPdf } from "../../../core/integrations/documentPdfService";
+import { generateAdmissionLetterPdf, openPdfDocumentInNewTab } from "../../../core/integrations/documentPdfService";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
 import {
   Badge,
@@ -109,7 +109,8 @@ export function AdmissionsPage() {
     if (!membership) return;
     const prog = progsQuery.data?.find((p) => p.id === (app.admitted_programme_id ?? app.first_choice_programme_id));
     const intake = intakesQuery.data?.find((i) => i.id === app.intake_id);
-    const { blob } = generateAdmissionLetterPdf({
+    setActionError(null);
+    openPdfDocumentInNewTab(() => generateAdmissionLetterPdf({
       institution: membership.institution,
       applicantName: `${app.first_name} ${app.last_name}`,
       admissionNumber: app.student_admission_number ?? app.application_number,
@@ -117,9 +118,7 @@ export function AdmissionsPage() {
       intakeName: intake?.name ?? "Current Intake",
       reportingDate: intake?.reporting_date ?? new Date().toISOString().slice(0, 10),
       referenceNumber: `${membership.institution.code}/ADM/${app.application_number}`,
-    });
-    const url = URL.createObjectURL(blob);
-    window.open(url, "_blank");
+    }), setActionError);
   };
 
   const apps = appsQuery.data ?? [];

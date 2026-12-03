@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardCheck, FileDown } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
-import { generateTranscriptPdf } from "../../../core/integrations/documentPdfService";
+import { generateTranscriptPdf, openPdfDocumentInNewTab } from "../../../core/integrations/documentPdfService";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, KpiCard } from "../../../shared/components/ui";
 import { DataTable, type ColumnDef } from "../../../shared/components/DataTable";
@@ -42,7 +42,8 @@ export function ExaminationsPage() {
     if (!membership) return;
     const student = studentsQuery.data?.find((s) => s.id === studentId);
     const studentResults = (resultsQuery.data ?? []).filter((r) => r.student_id === studentId && r.status === "published");
-    const { blob } = generateTranscriptPdf({
+    setActionError(null);
+    openPdfDocumentInNewTab(() => generateTranscriptPdf({
       institution: membership.institution,
       studentName: student ? `${student.first_name} ${student.last_name}` : studentId,
       admissionNumber: student?.admission_number ?? studentId,
@@ -56,8 +57,7 @@ export function ExaminationsPage() {
           grade: r.grade ?? undefined,
         };
       }),
-    });
-    window.open(URL.createObjectURL(blob), "_blank");
+    }), setActionError);
   };
 
   const results = resultsQuery.data ?? [];

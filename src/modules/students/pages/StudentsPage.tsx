@@ -7,6 +7,7 @@ import { ModuleGate } from "../../../shared/components/ModuleGate";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, KpiCard, Label, Select } from "../../../shared/components/ui";
 import { DataTable, type ColumnDef } from "../../../shared/components/DataTable";
 import { ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
+import { InstitutionDocumentHeading } from "../../../shared/components/InstitutionDocumentHeading";
 import { downloadCsv, formatDateKe } from "../../../shared/utilities/cn";
 import {
   listCohorts,
@@ -41,9 +42,23 @@ export function StudentsPage() {
     if (!idCardStudent) return;
     const afterPrint = () => setIdCardStudent(null);
     window.addEventListener("afterprint", afterPrint);
-    const printTimer = window.setTimeout(() => window.print(), 150);
+    let printTimer: number | undefined;
+    let cancelled = false;
+    const logos = Array.from(
+      document.querySelectorAll<HTMLImageElement>("#student-id-card-print img[data-institution-logo]")
+    );
+    void Promise.all(logos.map((image) => {
+      if (image.complete) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        image.addEventListener("load", () => resolve(), { once: true });
+        image.addEventListener("error", () => resolve(), { once: true });
+      });
+    })).then(() => {
+      if (!cancelled) printTimer = window.setTimeout(() => window.print(), 150);
+    });
     return () => {
-      window.clearTimeout(printTimer);
+      cancelled = true;
+      if (printTimer !== undefined) window.clearTimeout(printTimer);
       window.removeEventListener("afterprint", afterPrint);
     };
   }, [idCardStudent]);
@@ -342,20 +357,15 @@ export function StudentsPage() {
         {idCardStudent && (
           <div id="student-id-card-print" className="hidden print:block">
             <article className="student-id-card overflow-hidden rounded-lg border-2 border-blue-900 bg-white text-slate-900">
-              <header className="flex items-center gap-2 bg-blue-900 px-4 py-2 text-white">
-                {session?.activeMembership?.institution.branding.logoUrl && (
-                  <img
-                    className="h-8 w-8 rounded bg-white object-contain p-0.5"
-                    src={session.activeMembership.institution.branding.logoUrl}
-                    alt=""
-                  />
+              <header className="block border-b border-blue-900 bg-white px-2 py-1">
+                {session?.activeMembership && (
+                  <InstitutionDocumentHeading institution={session.activeMembership.institution} compact />
                 )}
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold">{session?.activeMembership?.institution.name ?? "Institution"}</p>
-                  <p className="text-[9px] uppercase tracking-widest">Student identification</p>
-                </div>
+                <p className="mt-1 text-center text-[7px] font-semibold uppercase tracking-widest text-blue-900">
+                  Student identification
+                </p>
               </header>
-              <div className="flex h-[calc(100%-52px)] items-center gap-3 p-3">
+              <div className="flex h-[calc(100%-64px)] items-center gap-3 p-3">
                 <div className="relative flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden rounded border bg-slate-100 text-xl font-bold text-blue-900">
                   <span>{`${idCardStudent.first_name[0] ?? ""}${idCardStudent.last_name[0] ?? ""}`}</span>
                   {idCardStudent.photo_url && (

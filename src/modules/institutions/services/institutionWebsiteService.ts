@@ -166,3 +166,27 @@ export async function updateInstitutionWebsiteAndTheme(params: {
 
   if (error) throw new Error(error.message);
 }
+
+export async function updateInstitutionDocumentDetails(input: {
+  tenantId: string;
+  postalAddress: string;
+  physicalAddress: string;
+  email: string;
+  phone: string;
+}): Promise<void> {
+  assertTenantContext(input.tenantId);
+  if (!input.postalAddress.trim() || !input.email.trim() || !input.phone.trim()) {
+    throw new Error("A P.O. Box, official email, and contact number are required for document letterheads.");
+  }
+  const { error } = await getSupabaseClient()
+    .from("institutions")
+    .update({
+      postal_address: input.postalAddress.trim() || null,
+      physical_address: input.physicalAddress.trim() || null,
+      email: input.email.trim().toLowerCase(),
+      phone: input.phone.trim(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", input.tenantId);
+  if (error) throw new Error(error.message);
+}

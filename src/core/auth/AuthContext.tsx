@@ -200,6 +200,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             email: String(inst.email),
             phone: String(inst.phone),
             county: String(inst.county ?? ""),
+            physicalAddress: inst.physical_address ? String(inst.physical_address) : undefined,
+            postalAddress: inst.postal_address ? String(inst.postal_address) : undefined,
             admissionNumberTemplate: String(inst.admission_number_template),
             branding: {
               logoUrl: inst.logo_url ? String(inst.logo_url) : undefined,

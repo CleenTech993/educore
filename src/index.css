@@ -49,6 +49,10 @@
 }
 
 @media print {
+  @page {
+    margin: 14mm;
+  }
+
   aside,
   header,
   .no-print {
@@ -74,8 +78,19 @@
     top: 0;
   }
 
+  #institution-report-print,
+  #institution-report-print * {
+    visibility: visible !important;
+  }
+
+  #institution-report-print {
+    display: block !important;
+    position: static;
+    width: 100%;
+  }
+
   #student-id-card-print header {
-    display: flex !important;
+    display: block !important;
   }
 
   .student-id-card {

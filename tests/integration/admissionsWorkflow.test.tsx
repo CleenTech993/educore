@@ -19,6 +19,9 @@ vi.mock("../../src/core/auth/AuthContext", () => ({
 
 vi.mock("../../src/core/integrations/documentPdfService", () => ({
   generateAdmissionLetterPdf: vi.fn(() => ({ blob: new Blob() })),
+  openPdfDocumentInNewTab: (generate: () => Promise<{ blob: Blob }>) => {
+    void generate();
+  },
 }));
 
 vi.mock("../../src/modules/admissions/services/admissionsService", () => ({

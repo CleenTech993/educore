@@ -25,6 +25,8 @@ const SAMPLE_INST: Institution = {
   email: "registrar@nairobitti.ac.ke",
   phone: "+254711000101",
   county: "Nairobi",
+  physicalAddress: "Technical Road, Nairobi",
+  postalAddress: "12345-00100, Nairobi",
   admissionNumberTemplate: "{INST_CODE}/{PROG_CODE}/{YEAR}/{SEQ:4}",
   branding: { primaryColor: "#1E3A8A", secondaryColor: "#0F172A", accentColor: "#0284C7" },
 };
@@ -195,8 +197,8 @@ describe("EduCore Domain Engines (CBET, Exams, Finance, HR, Timetable, Graduatio
     ).toBe(false);
   });
 
-  it("generates verifiable PDFs for Admission Letters, Fee Receipts, and Transcripts", () => {
-    const admPdf = generateAdmissionLetterPdf({
+  it("generates verifiable PDFs for Admission Letters, Fee Receipts, and Transcripts", async () => {
+    const admPdf = await generateAdmissionLetterPdf({
       institution: SAMPLE_INST,
       applicantName: "Jane Wanjiku",
       admissionNumber: "NTTI/DICT/2026/0001",
@@ -207,8 +209,17 @@ describe("EduCore Domain Engines (CBET, Exams, Finance, HR, Timetable, Graduatio
     });
     expect(admPdf.meta.verificationHash).toMatch(/^EDU-/);
     expect(admPdf.blob.size).toBeGreaterThan(500);
+    const admissionPdfText = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("Could not read generated admission PDF."));
+      reader.readAsText(admPdf.blob);
+    });
+    expect(admissionPdfText).toContain("P.O. Box 12345-00100, Nairobi");
+    expect(admissionPdfText).toContain("registrar@nairobitti.ac.ke");
+    expect(admissionPdfText).toContain("+254711000101");
 
-    const rctPdf = generateFeeReceiptPdf({
+    const rctPdf = await generateFeeReceiptPdf({
       institution: SAMPLE_INST,
       studentName: "Jane Wanjiku",
       admissionNumber: "NTTI/DICT/2026/0001",
@@ -220,7 +231,7 @@ describe("EduCore Domain Engines (CBET, Exams, Finance, HR, Timetable, Graduatio
     });
     expect(rctPdf.blob.size).toBeGreaterThan(500);
 
-    const trnPdf = generateTranscriptPdf({
+    const trnPdf = await generateTranscriptPdf({
       institution: SAMPLE_INST,
       studentName: "Jane Wanjiku",
       admissionNumber: "NTTI/DICT/2026/0001",

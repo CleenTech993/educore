@@ -8,6 +8,13 @@ export interface DocumentVerificationMeta {
   issuedAt: string;
 }
 
+interface InstitutionLogo {
+  dataUrl: string;
+  format: "PNG";
+  width: number;
+  height: number;
+}
+
 function buildVerificationHash(seed: string): string {
   let hash = 2166136261;
   for (let i = 0; i < seed.length; i++) {
@@ -17,46 +24,172 @@ function buildVerificationHash(seed: string): string {
   return `EDU-${(hash >>> 0).toString(16).toUpperCase().padStart(8, "0")}`;
 }
 
+async function loadInstitutionLogo(institution: Institution): Promise<InstitutionLogo | null> {
+  const logoUrl = institution.branding.logoUrl;
+  if (!logoUrl) return null;
+
+  const response = await fetch(logoUrl);
+  if (!response.ok) throw new Error(`Could not load the institution logo (${response.status}).`);
+  const blob = await response.blob();
+  if (!["image/jpeg", "image/png", "image/webp"].includes(blob.type.split(";")[0].toLowerCase())) {
+    throw new Error("The institution logo must be a JPEG, PNG, or WebP image.");
+  }
+
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Could not read the institution logo."));
+    };
+    reader.onerror = () => reject(new Error("Could not read the institution logo."));
+    reader.readAsDataURL(blob);
+  });
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("The institution logo image could not be decoded."));
+    image.src = dataUrl;
+  });
+  if (!image.naturalWidth || !image.naturalHeight) {
+    throw new Error("The institution logo has invalid image dimensions.");
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Could not prepare the institution logo for PDF output.");
+  context.drawImage(image, 0, 0);
+
+  return {
+    dataUrl: canvas.toDataURL("image/png"),
+    format: "PNG",
+    width: image.naturalWidth,
+    height: image.naturalHeight,
+  };
+}
+
+function drawInstitutionIdentity(
+  doc: jsPDF,
+  institution: Institution,
+  logo: InstitutionLogo | null
+): number {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const primaryColor = institution.branding.primaryColor || "#1E3A8A";
+  const logoX = 14;
+  const logoY = 7;
+  const logoBox = 23;
+  doc.setDrawColor(primaryColor);
+  doc.setLineWidth(0.5);
+  doc.roundedRect(logoX, logoY, logoBox, logoBox, 1, 1, "S");
+
+  if (logo) {
+    const scale = Math.min((logoBox - 2) / logo.width, (logoBox - 2) / logo.height);
+    const width = logo.width * scale;
+    const height = logo.height * scale;
+    doc.addImage(
+      logo.dataUrl,
+      logo.format,
+      logoX + (logoBox - width) / 2,
+      logoY + (logoBox - height) / 2,
+      width,
+      height
+    );
+  } else {
+    const initials = (institution.shortName || institution.name)
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((word) => word[0])
+      .join("")
+      .toUpperCase();
+    doc.setTextColor(primaryColor);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.text(initials || institution.code.slice(0, 2), logoX + logoBox / 2, logoY + logoBox / 2 + 1, { align: "center" });
+  }
+
+  const textX = logoX + logoBox + 5;
+  const textWidth = pageWidth - textX - 14;
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(primaryColor);
+  doc.setFontSize(13);
+  const nameLines = doc.splitTextToSize(institution.name.toUpperCase(), textWidth);
+  doc.text(nameLines, textX, 12);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
+  doc.setTextColor("#475569");
+  const postalAddress = institution.postalAddress?.trim();
+  const address = [
+    postalAddress ? (/p\.?\s*o\.?\s*box/i.test(postalAddress) ? postalAddress : `P.O. Box ${postalAddress}`) : "",
+    institution.physicalAddress?.trim(),
+    institution.county?.trim(),
+  ].filter(Boolean).join(" · ");
+  const addressLines = address ? doc.splitTextToSize(address, pageWidth - 28) : [];
+  const contactLines = doc.splitTextToSize(
+    `Email: ${institution.email} · Tel: ${institution.phone}`,
+    pageWidth - 28
+  );
+  const identityBottom = Math.max(logoY + logoBox, 12 + nameLines.length * 5.2);
+  let detailY = identityBottom + 3;
+  if (addressLines.length) {
+    doc.text(addressLines, 14, detailY);
+    detailY += addressLines.length * 3.8;
+  }
+  doc.text(contactLines, 14, detailY);
+  detailY += contactLines.length * 3.8;
+
+  doc.setDrawColor(primaryColor);
+  doc.setLineWidth(0.8);
+  doc.line(14, detailY + 2, pageWidth - 14, detailY + 2);
+  return detailY + 2;
+}
+
 function addInstitutionHeader(
   doc: jsPDF,
   institution: Institution,
+  logo: InstitutionLogo | null,
   docTitle: string,
   meta: DocumentVerificationMeta
 ): number {
-  doc.setFillColor(institution.branding.primaryColor || "#1E3A8A");
-  doc.rect(0, 0, 210, 28, "F");
-
-  doc.setTextColor("#FFFFFF");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(15);
-  doc.text(institution.name.toUpperCase(), 14, 13);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.text(
-    `${institution.county} | ${institution.email} | ${institution.phone}`,
-    14,
-    20
-  );
+  const identityBottom = drawInstitutionIdentity(doc, institution, logo);
+  const titleY = identityBottom + 9;
 
   doc.setTextColor("#0F172A");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
-  doc.text(docTitle, 14, 38);
+  doc.text(docTitle, 14, titleY);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
+  doc.setFontSize(8);
   doc.setTextColor("#475569");
-  doc.text(`Ref: ${meta.referenceNumber}`, 14, 44);
-  doc.text(`Issued: ${new Date(meta.issuedAt).toLocaleDateString("en-KE")}`, 90, 44);
-  doc.text(`Verify Code: ${meta.verificationHash}`, 145, 44);
+  doc.text(`Ref: ${meta.referenceNumber}`, 14, titleY + 6);
+  doc.text(`Issued: ${new Date(meta.issuedAt).toLocaleDateString("en-KE")}`, 112, titleY + 6);
+  doc.text(`Verification: ${meta.verificationHash}`, 14, titleY + 11);
 
   doc.setDrawColor("#CBD5E1");
-  doc.line(14, 47, 196, 47);
-  return 54;
+  doc.line(14, titleY + 14, doc.internal.pageSize.getWidth() - 14, titleY + 14);
+  return titleY + 21;
 }
 
-export function generateAdmissionLetterPdf(params: {
+export function openPdfDocumentInNewTab(
+  generate: () => Promise<{ blob: Blob }>,
+  onError: (message: string) => void
+): void {
+  const popup = window.open("about:blank", "_blank");
+  if (!popup) {
+    onError("Allow pop-ups to open the generated PDF.");
+    return;
+  }
+  void generate().then(({ blob }) => {
+    popup.location.replace(URL.createObjectURL(blob));
+  }).catch((error: unknown) => {
+    popup.close();
+    onError(error instanceof Error ? error.message : "The PDF could not be generated.");
+  });
+}
+
+export async function generateAdmissionLetterPdf(params: {
   institution: Institution;
   applicantName: string;
   admissionNumber: string;
@@ -64,8 +197,9 @@ export function generateAdmissionLetterPdf(params: {
   intakeName: string;
   reportingDate: string;
   referenceNumber: string;
-}): { blob: Blob; meta: DocumentVerificationMeta } {
+}): Promise<{ blob: Blob; meta: DocumentVerificationMeta }> {
   const doc = new jsPDF();
+  const logo = await loadInstitutionLogo(params.institution);
   const issuedAt = new Date().toISOString();
   const meta: DocumentVerificationMeta = {
     referenceNumber: params.referenceNumber,
@@ -73,7 +207,7 @@ export function generateAdmissionLetterPdf(params: {
     issuedAt,
   };
 
-  let y = addInstitutionHeader(doc, params.institution, "PROVISIONAL LETTER OF ADMISSION", meta);
+  let y = addInstitutionHeader(doc, params.institution, logo, "PROVISIONAL LETTER OF ADMISSION", meta);
 
   doc.setTextColor("#0F172A");
   doc.setFontSize(10.5);
@@ -97,6 +231,10 @@ export function generateAdmissionLetterPdf(params: {
     ],
     theme: "grid",
     headStyles: { fillColor: [30, 58, 138] },
+    margin: { top: y },
+    didDrawPage: (data) => {
+      if (data.pageNumber > 1) addInstitutionHeader(doc, params.institution, logo, "PROVISIONAL LETTER OF ADMISSION", meta);
+    },
   });
 
   const finalY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 50;
@@ -113,7 +251,7 @@ export function generateAdmissionLetterPdf(params: {
   return { blob: doc.output("blob"), meta };
 }
 
-export function generateFeeReceiptPdf(params: {
+export async function generateFeeReceiptPdf(params: {
   institution: Institution;
   studentName: string;
   admissionNumber: string;
@@ -122,8 +260,9 @@ export function generateFeeReceiptPdf(params: {
   channel: string;
   externalRef: string;
   balanceKes: number;
-}): { blob: Blob; meta: DocumentVerificationMeta } {
+}): Promise<{ blob: Blob; meta: DocumentVerificationMeta }> {
   const doc = new jsPDF();
+  const logo = await loadInstitutionLogo(params.institution);
   const issuedAt = new Date().toISOString();
   const meta: DocumentVerificationMeta = {
     referenceNumber: params.receiptNumber,
@@ -131,7 +270,7 @@ export function generateFeeReceiptPdf(params: {
     issuedAt,
   };
 
-  const y = addInstitutionHeader(doc, params.institution, "OFFICIAL FEE PAYMENT RECEIPT", meta);
+  const y = addInstitutionHeader(doc, params.institution, logo, "OFFICIAL FEE PAYMENT RECEIPT", meta);
 
   autoTable(doc, {
     startY: y,
@@ -147,19 +286,24 @@ export function generateFeeReceiptPdf(params: {
     ],
     theme: "striped",
     headStyles: { fillColor: [30, 58, 138] },
+    margin: { top: y },
+    didDrawPage: (data) => {
+      if (data.pageNumber > 1) addInstitutionHeader(doc, params.institution, logo, "OFFICIAL FEE PAYMENT RECEIPT", meta);
+    },
   });
 
   return { blob: doc.output("blob"), meta };
 }
 
-export function generateTranscriptPdf(params: {
+export async function generateTranscriptPdf(params: {
   institution: Institution;
   studentName: string;
   admissionNumber: string;
   programmeName: string;
   units: Array<{ code: string; name: string; score?: number; grade?: string; cbetOutcome?: string }>;
-}): { blob: Blob; meta: DocumentVerificationMeta } {
+}): Promise<{ blob: Blob; meta: DocumentVerificationMeta }> {
   const doc = new jsPDF();
+  const logo = await loadInstitutionLogo(params.institution);
   const ref = `${params.institution.code}/TRN/${params.admissionNumber.replace(/\W+/g, "")}`;
   const issuedAt = new Date().toISOString();
   const meta: DocumentVerificationMeta = {
@@ -168,7 +312,7 @@ export function generateTranscriptPdf(params: {
     issuedAt,
   };
 
-  const y = addInstitutionHeader(doc, params.institution, "OFFICIAL ACADEMIC & COMPETENCY TRANSCRIPT", meta);
+  const y = addInstitutionHeader(doc, params.institution, logo, "OFFICIAL ACADEMIC & COMPETENCY TRANSCRIPT", meta);
   doc.setFontSize(10);
   doc.text(`Learner: ${params.studentName} (${params.admissionNumber})`, 14, y);
   doc.text(`Programme: ${params.programmeName}`, 14, y + 6);
@@ -185,6 +329,10 @@ export function generateTranscriptPdf(params: {
     ]),
     theme: "grid",
     headStyles: { fillColor: [15, 23, 42] },
+    margin: { top: y },
+    didDrawPage: (data) => {
+      if (data.pageNumber > 1) addInstitutionHeader(doc, params.institution, logo, "OFFICIAL ACADEMIC & COMPETENCY TRANSCRIPT", meta);
+    },
   });
 
   return { blob: doc.output("blob"), meta };

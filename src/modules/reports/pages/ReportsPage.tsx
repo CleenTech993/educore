@@ -4,6 +4,7 @@ import { BarChart3, Printer, Sparkles } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
 import { getSupabaseClient } from "../../../core/configuration/supabaseClient";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
+import { InstitutionDocumentHeading } from "../../../shared/components/InstitutionDocumentHeading";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, KpiCard } from "../../../shared/components/ui";
 import { LoadingState } from "../../../shared/components/PageStates";
 import { downloadCsv, formatKes } from "../../../shared/utilities/cn";
@@ -55,7 +56,16 @@ export function ReportsPage() {
 
   return (
     <ModuleGate moduleCode="reports" requiredPermission="reports.read" moduleTitle="Reports & Analytics">
-      <div className="space-y-6">
+      <div id="institution-report-print" className="space-y-6">
+        {membership && (
+          <div className="hidden print:block">
+            <InstitutionDocumentHeading institution={membership.institution} />
+            <p className="mt-4 text-sm font-semibold uppercase tracking-wide text-slate-700">
+              Institutional reports and analytics
+            </p>
+            <p className="text-xs text-slate-500">Generated {new Date().toLocaleDateString("en-KE")}</p>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold">Institutional Reports & Analytics</h1>
