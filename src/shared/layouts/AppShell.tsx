@@ -44,6 +44,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: "/app/dashboard", label: "Dashboard", moduleCode: "institutions", icon: <LayoutDashboard className="h-4 w-4" /> },
   { to: "/app/institution", label: "Institution Setup", moduleCode: "institutions", icon: <Building2 className="h-4 w-4" /> },
+  { to: "/app/staff", label: "Staff & Roles", moduleCode: "institutions", icon: <Users className="h-4 w-4" /> },
   { to: "/app/admissions", label: "Admissions", moduleCode: "admissions", icon: <UserCheck className="h-4 w-4" /> },
   { to: "/app/students", label: "Students", moduleCode: "students", icon: <Users className="h-4 w-4" /> },
   { to: "/app/academics", label: "Academics & Curriculum", moduleCode: "academics", icon: <BookOpen className="h-4 w-4" /> },

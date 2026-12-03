@@ -13,7 +13,7 @@ import { ErrorState, SuccessBanner } from "../../shared/components/PageStates";
 export type LoginPortalKind = "general" | "student" | "admin" | "super_admin";
 
 export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortalKind }) {
-  const { session, isConfigured, signIn, signUp, signOut } = useAuth();
+  const { session, isConfigured, isLoading, signIn, signUp, signOut, reloadSession } = useAuth();
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const nextPath = searchParams.get("next");
@@ -46,6 +46,32 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
   const secondaryColor = inst?.secondary_color ?? "#0F172A";
 
   if (session) {
+    if (session.pendingInstitutionAdminApproval && !session.isPlatformSuperAdmin) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4 py-10">
+          <Card className="w-full max-w-lg">
+            <CardHeader>
+              <CardTitle>School administrator approval pending</CardTitle>
+              <CardDescription>
+                Your account is registered as the school&apos;s first administrator. A Platform Super Admin must approve
+                this access before you can manage staff and roles.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-2">
+              <Button onClick={() => void reloadSession()} disabled={isLoading}>
+                {isLoading ? "Checking approval..." : "Check approval"}
+              </Button>
+              <Button variant="outline" onClick={() => void signOut()}>Sign Out</Button>
+            </CardContent>
+          </Card>
+        </div>
+      );
+    }
+
+    if (!session.activeMembership && !session.isPlatformSuperAdmin) {
+      return <Navigate to="/" replace />;
+    }
+
     const activeRole = session.activeMembership?.roleCode;
     if (resolvedKind === "super_admin") {
       return <Navigate to={session.isPlatformSuperAdmin ? "/super-admin" : getAuthenticatedHomePath(session)} replace />;
@@ -77,6 +103,10 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
       if (mode === "signin") {
         const newSession = await signIn(email, password);
         const roleCode = newSession?.activeMembership?.roleCode;
+        if (newSession?.pendingInstitutionAdminApproval && !newSession.activeMembership) {
+          setNotice("Your first administrator access request is awaiting Platform Super Admin approval.");
+          return;
+        }
         if (resolvedKind === "super_admin" && !newSession?.isPlatformSuperAdmin) {
           await signOut();
           setError("This account is not authorized for the Platform Super Admin Console.");

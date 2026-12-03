@@ -9,6 +9,7 @@ import { LandingPage } from "../modules/platform/pages/LandingPage";
 import { PlatformDashboardPage } from "../modules/platform/pages/PlatformDashboardPage";
 import { InstitutionDashboardPage } from "../modules/institutions/pages/InstitutionDashboardPage";
 import { InstitutionSetupPage } from "../modules/institutions/pages/InstitutionSetupPage";
+import { StaffManagementPage } from "../modules/institutions/pages/StaffManagementPage";
 import { InstitutionWebsitePage } from "../modules/institutions/pages/InstitutionWebsitePage";
 import { AdmissionsPage } from "../modules/admissions/pages/AdmissionsPage";
 import { PublicAdmissionPortalPage } from "../modules/admissions/pages/PublicAdmissionPortalPage";
@@ -89,6 +90,7 @@ export function App() {
             >
               <Route path="dashboard" element={<InstitutionDashboardPage />} />
               <Route path="institution" element={<InstitutionSetupPage />} />
+              <Route path="staff" element={<StaffManagementPage />} />
               <Route path="admissions" element={<AdmissionsPage />} />
               <Route path="students" element={<StudentsPage />} />
               <Route path="academics" element={<AcademicsPage />} />

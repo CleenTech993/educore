@@ -52,6 +52,19 @@ function createSession(roleCode: string, isPlatformSuperAdmin = false): UserSess
   };
 }
 
+function createPendingSession(): UserSessionContext {
+  return {
+    userId: "pending-user-id",
+    email: "applicant@example.com",
+    fullName: "Applicant",
+    isPlatformSuperAdmin: false,
+    pendingInstitutionAdminApproval: true,
+    memberships: [],
+    activeTenantId: null,
+    activeMembership: null,
+  };
+}
+
 function CurrentPath() {
   const location = useLocation();
   return <div>Current path: {location.pathname}</div>;
@@ -91,6 +104,8 @@ function renderProtectedPath(path: string, session: UserSessionContext | null) {
             </ProtectedRoute>
           }
         />
+        <Route path="/app/dashboard" element={<ProtectedRoute><div>Institution App</div></ProtectedRoute>} />
+        <Route path="/admin-login" element={<div>Approval status</div>} />
         <Route path="*" element={<CurrentPath />} />
       </Routes>
     </MemoryRouter>
@@ -122,5 +137,10 @@ describe("platform route authorization", () => {
   it("sends unauthenticated users to the Super Admin login", () => {
     renderProtectedPath("/super-admin", null);
     expect(screen.getByText("Current path: /super-admin/login")).toBeInTheDocument();
+  });
+
+  it("keeps a pending first administrator out of protected app routes", () => {
+    renderProtectedPath("/app/dashboard", createPendingSession());
+    expect(screen.getByText("Approval status")).toBeInTheDocument();
   });
 });

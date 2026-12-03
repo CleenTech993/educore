@@ -49,7 +49,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Self-heal allowlisted Platform Super Admins (e.g., ochiengclinton993@gmail.com)
       let rpcSuperAdmin = false;
       const { data: bootstrapData, error: bootstrapErr } = await client.rpc("bootstrap_super_admin_session");
-      if (!bootstrapErr && bootstrapData && typeof bootstrapData === "object") {
+      if (bootstrapErr) throw bootstrapErr;
+      if (bootstrapData && typeof bootstrapData === "object") {
         rpcSuperAdmin = Boolean((bootstrapData as { is_platform_super_admin?: boolean }).is_platform_super_admin);
       }
 
@@ -72,6 +73,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { data: profile } = profileResult;
       const { data: platformAdmin } = platformAdminResult;
       const { data: membershipRows } = membershipsResult;
+      const { data: pendingAdminApprovals, error: pendingApprovalError } = await client
+        .from("initial_institution_admin_approvals")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("status", "pending");
+      if (pendingApprovalError) {
+        throw new Error(
+          `Could not verify first-administrator approval status. Apply migration 0017_initial_admin_approval_and_staff_roles.sql. (${pendingApprovalError.message})`
+        );
+      }
+
       const tenantIds = [...new Set((membershipRows ?? []).map((row: Record<string, unknown>) => String(row.tenant_id)))];
       let entitlementsByTenant = new Map<string, Array<{ module_code: ModuleCode; is_enabled: boolean }>>();
       const permissionsByRole = new Map<string, string[]>();
@@ -167,6 +179,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: user.email ?? "",
         fullName: String(profile?.full_name ?? user.email ?? "User"),
         isPlatformSuperAdmin: rpcSuperAdmin || Boolean(platformAdmin?.is_active),
+        pendingInstitutionAdminApproval: (pendingAdminApprovals ?? []).length > 0,
         memberships,
         activeTenantId: activeId,
         activeMembership,

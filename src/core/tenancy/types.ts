@@ -89,6 +89,7 @@ export interface UserSessionContext {
   email: string;
   fullName: string;
   isPlatformSuperAdmin: boolean;
+  pendingInstitutionAdminApproval?: boolean;
   memberships: TenantMembership[];
   activeTenantId: string | null;
   activeMembership: TenantMembership | null;

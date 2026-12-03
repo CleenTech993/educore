@@ -51,6 +51,17 @@ export interface InstitutionApplicationRow {
   created_at: string;
 }
 
+export interface InitialInstitutionAdminApprovalRow {
+  id: string;
+  tenant_id: string;
+  user_id: string;
+  institution_name: string;
+  institution_code: string;
+  email: string;
+  full_name: string;
+  requested_at: string;
+}
+
 export interface SupportTicketRow {
   id: string;
   tenant_id: string;
@@ -65,17 +76,23 @@ export async function fetchPlatformOverview(): Promise<{
   stats: PlatformOverviewStats;
   institutions: PlatformInstitutionRow[];
   applications: InstitutionApplicationRow[];
+  initialAdminApprovals: InitialInstitutionAdminApprovalRow[];
   plans: SubscriptionPlanRow[];
   tickets: SupportTicketRow[];
 }> {
   const client = getSupabaseClient();
-  const [instRes, appRes, planRes, subRes, invRes, ticketRes] = await Promise.all([
+  const [instRes, appRes, planRes, subRes, invRes, ticketRes, approvalsRes] = await Promise.all([
     client.from("institutions").select("*").order("created_at", { ascending: false }),
     client.from("institution_applications").select("*").order("created_at", { ascending: false }),
     client.from("subscription_plans").select("*").order("price_annual_kes", { ascending: true }),
     client.from("tenant_subscriptions").select("id, status"),
     client.from("subscription_invoices").select("amount_kes, status"),
     client.from("support_tickets").select("*").order("created_at", { ascending: false }),
+    client
+      .from("initial_institution_admin_approvals")
+      .select("id, tenant_id, user_id, requested_at")
+      .eq("status", "pending")
+      .order("requested_at", { ascending: true }),
   ]);
 
   const institutions = (instRes.data ?? []) as PlatformInstitutionRow[];
@@ -84,6 +101,45 @@ export async function fetchPlatformOverview(): Promise<{
   const subs = (subRes.data ?? []) as Array<{ id: string; status: SubscriptionStatus }>;
   const invoices = (invRes.data ?? []) as Array<{ amount_kes: number; status: string }>;
   const tickets = (ticketRes.data ?? []) as SupportTicketRow[];
+  const approvalRows = approvalsRes.data ?? [];
+  if (approvalsRes.error) {
+    throw new Error(
+      `Could not load first-administrator approvals. Apply migration 0017_initial_admin_approval_and_staff_roles.sql. (${approvalsRes.error.message})`
+    );
+  }
+
+  let initialAdminApprovals: InitialInstitutionAdminApprovalRow[] = [];
+  if (approvalRows.length > 0) {
+    const tenantIds = [...new Set(approvalRows.map((row) => row.tenant_id))];
+    const userIds = [...new Set(approvalRows.map((row) => row.user_id))];
+    const [approvalInstitutions, approvalUsers] = await Promise.all([
+      client.from("institutions").select("id, name, code").in("id", tenantIds),
+      client.from("user_profiles").select("id, email, full_name").in("id", userIds),
+    ]);
+
+    if (approvalInstitutions.error) throw new Error(approvalInstitutions.error.message);
+    if (approvalUsers.error) throw new Error(approvalUsers.error.message);
+
+    const institutionsById = new Map((approvalInstitutions.data ?? []).map((row) => [row.id, row]));
+    const usersById = new Map((approvalUsers.data ?? []).map((row) => [row.id, row]));
+    initialAdminApprovals = approvalRows.map((row) => {
+      const institution = institutionsById.get(row.tenant_id);
+      const user = usersById.get(row.user_id);
+      if (!institution || !user) {
+        throw new Error("An initial administrator approval is missing its institution or user profile.");
+      }
+      return {
+        id: row.id,
+        tenant_id: row.tenant_id,
+        user_id: row.user_id,
+        institution_name: institution.name,
+        institution_code: institution.code,
+        email: user.email,
+        full_name: user.full_name,
+        requested_at: row.requested_at,
+      };
+    });
+  }
 
   const totalRevenueKes = invoices
     .filter((i) => i.status === "paid")
@@ -101,6 +157,7 @@ export async function fetchPlatformOverview(): Promise<{
     },
     institutions,
     applications,
+    initialAdminApprovals,
     plans,
     tickets,
   };
@@ -213,6 +270,23 @@ export async function rejectInstitutionApplication(applicationId: string, reason
       reviewed_at: new Date().toISOString(),
     })
     .eq("id", applicationId);
+  if (error) throw new Error(error.message);
+}
+
+export async function approveInitialInstitutionAdmin(approvalId: string): Promise<void> {
+  const client = getSupabaseClient();
+  const { error } = await client.rpc("approve_initial_institution_admin", {
+    p_approval_id: approvalId,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function rejectInitialInstitutionAdmin(approvalId: string, reason?: string): Promise<void> {
+  const client = getSupabaseClient();
+  const { error } = await client.rpc("reject_initial_institution_admin", {
+    p_approval_id: approvalId,
+    p_reason: reason ?? null,
+  });
   if (error) throw new Error(error.message);
 }
 

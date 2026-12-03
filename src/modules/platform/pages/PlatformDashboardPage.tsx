@@ -20,11 +20,14 @@ import { ErrorState, LoadingState, PermissionDeniedState, SuccessBanner } from "
 import { formatDateKe, formatKes } from "../../../shared/utilities/cn";
 import {
   fetchPlatformOverview,
+  approveInitialInstitutionAdmin,
   grantAuditedSupportAccess,
   provisionInstitutionFromApplication,
+  rejectInitialInstitutionAdmin,
   rejectInstitutionApplication,
   updateInstitutionLifecycleStatus,
   type InstitutionApplicationRow,
+  type InitialInstitutionAdminApprovalRow,
   type PlatformInstitutionRow,
 } from "../services/platformService";
 
@@ -65,6 +68,24 @@ export function PlatformDashboardPage() {
     },
     onError: (err) => {
       setActionError(err instanceof Error ? err.message : "Failed to reject application.");
+    },
+  });
+
+  const initialAdminMutation = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: "approve" | "reject" }) =>
+      decision === "approve" ? approveInitialInstitutionAdmin(id) : rejectInitialInstitutionAdmin(id),
+    onSuccess: (_result, variables) => {
+      setActionError(null);
+      setFeedback(
+        variables.decision === "approve"
+          ? "The school's first administrator is approved and can now manage staff roles."
+          : "The first administrator request was rejected."
+      );
+      void queryClient.invalidateQueries({ queryKey: ["platform-overview"] });
+    },
+    onError: (err) => {
+      setFeedback(null);
+      setActionError(err instanceof Error ? err.message : "Failed to process initial administrator request.");
     },
   });
 
@@ -211,6 +232,35 @@ export function PlatformDashboardPage() {
     },
   ];
 
+  const initialAdminColumns: ColumnDef<InitialInstitutionAdminApprovalRow>[] = [
+    { key: "institution", header: "Institution", render: (approval) => <span>{approval.institution_name} <span className="font-mono text-[10px] text-slate-500">({approval.institution_code})</span></span> },
+    { key: "candidate", header: "First Administrator", render: (approval) => <span>{approval.full_name}<span className="block text-[11px] text-slate-500">{approval.email}</span></span> },
+    { key: "requested", header: "Requested", render: (approval) => formatDateKe(approval.requested_at) },
+    {
+      key: "actions",
+      header: "Review",
+      render: (approval) => (
+        <div className="flex flex-wrap gap-1.5">
+          <Button
+            size="sm"
+            onClick={() => initialAdminMutation.mutate({ id: approval.id, decision: "approve" })}
+            disabled={initialAdminMutation.isPending}
+          >
+            Approve
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => initialAdminMutation.mutate({ id: approval.id, decision: "reject" })}
+            disabled={initialAdminMutation.isPending}
+          >
+            Reject
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div>
@@ -229,6 +279,22 @@ export function PlatformDashboardPage() {
         <KpiCard title="Platform Revenue" value={formatKes(data.stats.totalRevenueKes)} subtitle={`${data.stats.activeSubscriptions} active plans`} icon={<CreditCard className="h-4 w-4" />} />
         <KpiCard title="Support Tickets" value={data.stats.openTickets} subtitle="System health: Operational" icon={<Activity className="h-4 w-4" />} />
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>First School Administrator Approvals</CardTitle>
+          <CardDescription>
+            Verify the application contact before enabling the first school administrator to assign staff roles.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <DataTable
+            data={data.initialAdminApprovals}
+            columns={initialAdminColumns}
+            emptyMessage="No pending first administrator approvals."
+          />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
