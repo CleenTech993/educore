@@ -4,6 +4,7 @@ import { applyInstitutionTheme, isModuleEnabled, switchInstitutionSession } from
 import { hasPermission, type PermissionCode } from "../permissions/permissions";
 import { getAppEnvironment } from "../configuration/env";
 import { tryGetSupabaseClient } from "../configuration/supabaseClient";
+import { getErrorMessage } from "./authErrors";
 
 interface AuthContextValue {
   session: UserSessionContext | null;
@@ -231,7 +232,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return builtSession;
     } catch (err) {
       setSession(null);
-      const message = err instanceof Error ? err.message : "Failed to initialize session";
+      const message = getErrorMessage(err, "Failed to initialize session");
       sessionLoadErrorRef.current = message;
       setError(message);
       return null;

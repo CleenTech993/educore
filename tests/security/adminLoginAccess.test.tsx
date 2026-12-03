@@ -205,6 +205,42 @@ describe("school administrator login access", () => {
     expect(signOut).toHaveBeenCalledOnce();
   });
 
+  it("shows Supabase session errors instead of replacing them with a generic login failure", async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      session: null,
+      isLoading: false,
+      error: null,
+      isConfigured: true,
+      signIn: vi.fn().mockRejectedValue({ message: "Could not load active memberships" }),
+      signInStudent: vi.fn().mockResolvedValue(null),
+      signUpStudent: vi.fn().mockResolvedValue({ needsEmailConfirmation: true }),
+      signUp: vi.fn(),
+      signOut: vi.fn(),
+      switchInstitution: vi.fn(),
+      can: () => false,
+      moduleActive: () => false,
+      reloadSession: vi.fn(),
+    });
+
+    const queryClient = new QueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <LoginPage portalKind="admin" />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    fireEvent.change(screen.getByLabelText("Institutional Email"), {
+      target: { value: "staff@staff.example" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "private-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
+
+    expect(await screen.findByText("Could not load active memberships")).toBeInTheDocument();
+    expect(screen.queryByText("Authentication failed")).not.toBeInTheDocument();
+  });
+
   it("uses admission number as the student username, not as the password", async () => {
     const signInStudent = vi.fn().mockResolvedValue(null);
     vi.mocked(useAuth).mockReturnValue({

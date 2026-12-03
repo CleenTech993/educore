@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, ArrowLeft, Building2, GraduationCap, Lock, Server, Shield, UserPlus } from "lucide-react";
 import { useAuth } from "./AuthContext";
 import { getAuthenticatedHomePath } from "./authRouting";
+import { getErrorMessage } from "./authErrors";
 import { getAppEnvironment } from "../configuration/env";
 import { tryGetSupabaseClient } from "../configuration/supabaseClient";
 import { fetchPublicInstitutionWebsite } from "../../modules/institutions/services/institutionWebsiteService";
@@ -13,7 +14,7 @@ import { ErrorState, SuccessBanner } from "../../shared/components/PageStates";
 export type LoginPortalKind = "general" | "student" | "admin" | "super_admin";
 
 function getAuthenticationErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : "Authentication failed";
+  const message = getErrorMessage(error, "Authentication failed");
   if (/email rate limit exceeded/i.test(message)) {
     return "Supabase has temporarily rate-limited confirmation emails for this project. Wait before trying again and avoid repeated account creation attempts. For reliable email delivery, the project administrator should configure a custom SMTP provider in Supabase Auth settings. If you already created this account, confirm it from an existing email before trying to register again.";
   }
