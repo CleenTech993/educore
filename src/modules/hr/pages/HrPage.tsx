@@ -5,13 +5,13 @@ import { useAuth } from "../../../core/auth/AuthContext";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, KpiCard } from "../../../shared/components/ui";
 import { DataTable, type ColumnDef } from "../../../shared/components/DataTable";
-import { LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
+import { ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
 import { formatKes } from "../../../shared/utilities/cn";
 import {
   calculateKenyaStatutoryPayroll,
-  decideLeaveRequest,
   listLeaveRequests,
   listStaffProfiles,
+  submitLeaveRequestForApproval,
   type LeaveRequestRow,
   type StaffProfileRow,
 } from "../services/hrService";
@@ -26,16 +26,21 @@ export function HrPage() {
   const leaveQuery = useQuery({ queryKey: ["leaves", tenantId], queryFn: () => listLeaveRequests(tenantId), enabled: Boolean(tenantId) });
 
   const leaveMutation = useMutation({
-    mutationFn: ({ id, decision }: { id: string; decision: "approved" | "rejected" }) =>
-      decideLeaveRequest(tenantId, id, decision, session!.userId),
-    onSuccess: () => {
-      setFeedback("Leave request decision recorded.");
-      void queryClient.invalidateQueries({ queryKey: ["leaves", tenantId] });
+    mutationFn: (id: string) => submitLeaveRequestForApproval(tenantId, id),
+    onSuccess: async () => {
+      setFeedback("Leave request submitted for sequential approval.");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["leaves", tenantId] }),
+        queryClient.invalidateQueries({ queryKey: ["institution-workflow-inbox", tenantId] }),
+        queryClient.invalidateQueries({ queryKey: ["my-institution-workflow-requests", tenantId] }),
+      ]);
     },
   });
 
   const staff = staffQuery.data ?? [];
   const payrollEligible = can("hr.payroll.manage");
+  const errors = [staffQuery.error, leaveQuery.error, leaveMutation.error]
+    .filter((error): error is Error => error instanceof Error);
 
   const staffColumns: ColumnDef<StaffProfileRow>[] = [
     { key: "no", header: "Staff No.", render: (s) => <span className="font-mono text-xs">{s.staff_number}</span> },
@@ -52,19 +57,42 @@ export function HrPage() {
   ];
 
   const leaveColumns: ColumnDef<LeaveRequestRow>[] = [
+    { key: "reference", header: "Reference", render: (l) => `REF-${l.id.slice(0, 8).toUpperCase()}` },
     { key: "staff", header: "Staff", render: (l) => staff.find((s) => s.id === l.staff_id)?.staff_number ?? l.staff_id },
     { key: "type", header: "Type", render: (l) => l.leave_type },
     { key: "dates", header: "Dates", render: (l) => `${l.start_date} → ${l.end_date} (${l.days_count}d)` },
+    { key: "reason", header: "Reason", render: (l) => l.reason },
     { key: "status", header: "Status", render: (l) => <Badge tone={l.status === "approved" ? "success" : "warning"}>{l.status}</Badge> },
     {
-      key: "action",
-      header: "Approve",
+      key: "approval",
+      header: "Approval",
       render: (l) =>
-        l.status === "pending" && payrollEligible ? (
-          <div className="flex gap-1">
-            <Button size="sm" onClick={() => leaveMutation.mutate({ id: l.id, decision: "approved" })}>Approve</Button>
-            <Button size="sm" variant="outline" onClick={() => leaveMutation.mutate({ id: l.id, decision: "rejected" })}>Reject</Button>
-          </div>
+        l.workflow_request_status === "pending"
+          ? `Awaiting ${l.current_step_name ?? "approval"}`
+          : l.workflow_request_status === "cancelled"
+          ? "Approval cancelled"
+          : l.workflow_request_status === "rejected"
+          ? "Workflow rejected"
+          : l.workflow_request_status === "approved"
+          ? "Approved"
+          : "Not submitted",
+    },
+    {
+      key: "action",
+      header: "Action",
+      render: (l) =>
+        l.status === "pending" &&
+        (l.workflow_request_status === null || l.workflow_request_status === "cancelled") ? (
+          <Button
+            size="sm"
+            disabled={leaveMutation.isPending}
+            onClick={() => {
+              setFeedback(null);
+              leaveMutation.mutate(l.id);
+            }}
+          >
+            Submit for approval
+          </Button>
         ) : null,
     },
   ];
@@ -74,10 +102,14 @@ export function HrPage() {
       <div className="space-y-6">
         <div>
           <h1 className="text-xl font-bold">Human Resource & Payroll Management</h1>
-          <p className="text-xs text-slate-500">Staff profiles, trainer qualifications, leave workflows & statutory PAYE/NSSF/SHA payroll.</p>
+          <p className="text-xs text-slate-500">
+            Staff profiles, trainer qualifications, sequential leave approvals and statutory PAYE/NSSF/SHA payroll.
+            Configure an active staff_leave workflow before submitting leave requests.
+          </p>
         </div>
 
         {feedback && <SuccessBanner message={feedback} />}
+        {errors.map((error, index) => <ErrorState key={`${error.message}-${index}`} error={error.message} />)}
 
         <div className="grid gap-4 sm:grid-cols-3">
           <KpiCard title="Total Staff" value={staff.length} icon={<Users className="h-4 w-4" />} />

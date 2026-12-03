@@ -26,7 +26,10 @@ export interface LeaveRequestRow {
   start_date: string;
   end_date: string;
   days_count: number;
+  reason: string;
   status: "pending" | "approved" | "rejected" | "cancelled";
+  workflow_request_status: "pending" | "approved" | "rejected" | "cancelled" | null;
+  current_step_name: string | null;
 }
 
 export function calculateKenyaStatutoryPayroll(basicSalaryKes: number, allowancesKes = 0) {
@@ -54,21 +57,25 @@ export function calculateKenyaStatutoryPayroll(basicSalaryKes: number, allowance
 export const listStaffProfiles = (tenantId: string) =>
   fetchTenantRows<StaffProfileRow>(tenantId, "staff_profiles", "*", { column: "created_at", ascending: false });
 
-export const listLeaveRequests = (tenantId: string) =>
-  fetchTenantRows<LeaveRequestRow>(tenantId, "leave_requests", "*", { column: "created_at", ascending: false });
+export async function listLeaveRequests(tenantId: string): Promise<LeaveRequestRow[]> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("list_leave_requests", {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as LeaveRequestRow[];
+}
 
-export async function decideLeaveRequest(
+export async function submitLeaveRequestForApproval(
   tenantId: string,
   leaveId: string,
-  decision: "approved" | "rejected",
-  approverUserId: string
-): Promise<void> {
+): Promise<string> {
   assertTenantContext(tenantId);
-  const client = getSupabaseClient();
-  const { error } = await client
-    .from("leave_requests")
-    .update({ status: decision, approved_by: approverUserId })
-    .eq("tenant_id", tenantId)
-    .eq("id", leaveId);
+  const { data, error } = await getSupabaseClient().rpc("submit_leave_request_for_approval", {
+    p_tenant_id: tenantId,
+    p_leave_request_id: leaveId,
+  });
   if (error) throw new Error(error.message);
+  if (typeof data !== "string") throw new Error("The leave approval request returned no request ID.");
+  return data;
 }

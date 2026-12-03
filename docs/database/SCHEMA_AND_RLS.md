@@ -19,3 +19,4 @@
 - `0026_organization_offices_and_reporting.sql` and `0027_acting_office_appointments.sql` — Tenant-scoped offices/reporting lines and temporary office coverage that does not change permissions.
 - `0028_institution_approval_workflows.sql` — Versioned workflow definitions, snapshotted requests, sequential permission/office-gated approvals, decision history, and cancellation auditing.
 - `0029_procurement_sequential_approvals.sql` — Connects purchase requisitions to the sequential workflow engine, adds server-validated list/submit RPCs, synchronizes final decisions to requisition status, and scopes inventory reads to authorized institution staff.
+- `0030_staff_leave_sequential_approvals.sql` — Routes pending staff leave requests through sequential approvals, synchronizes final decisions to leave status, and exposes leave reasons only through the HR-authorized listing RPC.
