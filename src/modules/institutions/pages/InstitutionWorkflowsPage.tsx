@@ -170,6 +170,8 @@ export function InstitutionWorkflowsPage() {
         await queryClient.invalidateQueries({ queryKey: ["attachment-placements", tenantId] });
       } else if (variables.entityType === "exam_result") {
         await queryClient.invalidateQueries({ queryKey: ["exam-results", tenantId] });
+      } else if (variables.entityType === "cbet_assessment") {
+        await queryClient.invalidateQueries({ queryKey: ["cbet-assessments", tenantId] });
       }
     },
   });

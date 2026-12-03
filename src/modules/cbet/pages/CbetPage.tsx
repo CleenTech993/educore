@@ -12,8 +12,8 @@ import {
   listLearnerCompetencies,
   listOccupationalStandards,
   listUnitsOfCompetency,
-  moderateCompetencyOutcome,
   recordCompetencyOutcome,
+  submitCompetencyForModeration,
   type CbetOutcome,
   type LearnerCompetencyAssessmentRow,
 } from "../services/cbetService";
@@ -43,7 +43,6 @@ export function CbetPage() {
         recordId: id,
         outcome,
         trainerRemarks: `Assessed as ${outcome.replace(/_/g, " ")}`,
-        assessorUserId: session!.userId,
       }),
     onSuccess: () => {
       setFeedback("Competency assessment outcome updated.");
@@ -51,17 +50,13 @@ export function CbetPage() {
     },
   });
 
-  const moderateMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: "verified" | "returned" }) =>
-      moderateCompetencyOutcome({
-        tenantId,
-        recordId: id,
-        status,
-        moderatorUserId: session!.userId,
-      }),
+  const submitModerationMutation = useMutation({
+    mutationFn: (id: string) => submitCompetencyForModeration(tenantId, id),
     onSuccess: () => {
-      setFeedback("Competency moderation decision saved.");
+      setFeedback("Competency assessment submitted for sequential moderation.");
       void queryClient.invalidateQueries({ queryKey: ["cbet-assessments", tenantId] });
+      void queryClient.invalidateQueries({ queryKey: ["institution-workflow-inbox", tenantId] });
+      void queryClient.invalidateQueries({ queryKey: ["my-institution-workflow-requests", tenantId] });
     },
   });
 
@@ -87,7 +82,13 @@ export function CbetPage() {
     {
       key: "moderation",
       header: "Moderation",
-      render: (r) => <Badge tone={r.moderation_status === "verified" ? "success" : "neutral"}>{r.moderation_status}</Badge>,
+      render: (r) => (
+        <Badge tone={r.moderation_status === "verified" ? "success" : r.moderation_status === "returned" ? "warning" : "neutral"}>
+          {r.workflow_request_status === "pending"
+            ? `Awaiting ${r.current_step_name ?? "moderation"}`
+            : r.moderation_status}
+        </Badge>
+      ),
     },
     {
       key: "actions",
@@ -98,6 +99,7 @@ export function CbetPage() {
             <Select
               className="h-7 w-40 text-xs"
               value={r.outcome}
+              disabled={assessMutation.isPending || r.workflow_request_status === "pending"}
               onChange={(e) => assessMutation.mutate({ id: r.id, outcome: e.target.value as CbetOutcome })}
             >
               <option value="not_assessed">Not Assessed</option>
@@ -106,9 +108,16 @@ export function CbetPage() {
               <option value="competent">Competent</option>
             </Select>
           )}
-          {can("cbet.moderate") && r.moderation_status === "pending" && (
-            <Button size="sm" onClick={() => moderateMutation.mutate({ id: r.id, status: "verified" })}>
-              Verify
+          {can("cbet.assess") &&
+            r.outcome === "competent" &&
+            ["pending", "returned"].includes(r.moderation_status) &&
+            r.workflow_request_status !== "pending" && (
+            <Button
+              size="sm"
+              disabled={submitModerationMutation.isPending}
+              onClick={() => submitModerationMutation.mutate(r.id)}
+            >
+              {r.moderation_status === "returned" ? "Resubmit for moderation" : "Submit for moderation"}
             </Button>
           )}
         </div>
@@ -127,6 +136,11 @@ export function CbetPage() {
         </div>
 
         {feedback && <SuccessBanner message={feedback} />}
+        {(assessMutation.error || submitModerationMutation.error || assessmentsQuery.error) && (
+          <p role="alert" className="text-sm text-red-600">
+            {(assessMutation.error ?? submitModerationMutation.error ?? assessmentsQuery.error)?.message}
+          </p>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-4">
           <KpiCard title="Occupational Standards" value={(standardsQuery.data ?? []).length} icon={<ClipboardList className="h-4 w-4" />} />

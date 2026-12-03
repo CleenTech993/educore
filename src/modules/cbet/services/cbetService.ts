@@ -37,6 +37,11 @@ export interface LearnerCompetencyAssessmentRow {
   trainer_remarks: string | null;
   moderation_status: "not_required" | "pending" | "verified" | "returned";
   assessed_at: string | null;
+  moderated_by?: string | null;
+  moderated_at?: string | null;
+  moderation_notes?: string | null;
+  workflow_request_status?: "pending" | "approved" | "rejected" | "cancelled" | null;
+  current_step_name?: string | null;
 }
 
 export function computeCompetencyProgress(records: Array<{ outcome: CbetOutcome }>) {
@@ -61,11 +66,14 @@ export const listOccupationalStandards = (tenantId: string) =>
 export const listUnitsOfCompetency = (tenantId: string) =>
   fetchTenantRows<UnitOfCompetencyRow>(tenantId, "cbet_units_of_competency");
 
-export const listLearnerCompetencies = (tenantId: string) =>
-  fetchTenantRows<LearnerCompetencyAssessmentRow>(tenantId, "cbet_learner_assessments", "*", {
-    column: "updated_at",
-    ascending: false,
+export async function listLearnerCompetencies(tenantId: string): Promise<LearnerCompetencyAssessmentRow[]> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("list_cbet_learner_competencies", {
+    p_tenant_id: tenantId,
   });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as LearnerCompetencyAssessmentRow[];
+}
 
 export const createOccupationalStandard = (
   tenantId: string,
@@ -84,44 +92,24 @@ export async function recordCompetencyOutcome(params: {
   recordId: string;
   outcome: CbetOutcome;
   trainerRemarks: string;
-  assessorUserId: string;
 }): Promise<void> {
   assertTenantContext(params.tenantId);
-  const client = getSupabaseClient();
-  const { error } = await client
-    .from("cbet_learner_assessments")
-    .update({
-      outcome: params.outcome,
-      trainer_remarks: params.trainerRemarks,
-      assessed_by: params.assessorUserId,
-      assessed_at: new Date().toISOString(),
-      moderation_status: params.outcome === "competent" ? "pending" : "not_required",
-    })
-    .eq("tenant_id", params.tenantId)
-    .eq("id", params.recordId);
-
+  const { error } = await getSupabaseClient().rpc("record_cbet_competency_outcome", {
+    p_tenant_id: params.tenantId,
+    p_record_id: params.recordId,
+    p_outcome: params.outcome,
+    p_trainer_remarks: params.trainerRemarks.trim(),
+  });
   if (error) throw new Error(error.message);
 }
 
-export async function moderateCompetencyOutcome(params: {
-  tenantId: string;
-  recordId: string;
-  status: "verified" | "returned";
-  moderatorUserId: string;
-  notes?: string;
-}): Promise<void> {
-  assertTenantContext(params.tenantId);
-  const client = getSupabaseClient();
-  const { error } = await client
-    .from("cbet_learner_assessments")
-    .update({
-      moderation_status: params.status,
-      moderated_by: params.moderatorUserId,
-      moderated_at: new Date().toISOString(),
-      moderation_notes: params.notes ?? null,
-    })
-    .eq("tenant_id", params.tenantId)
-    .eq("id", params.recordId);
-
+export async function submitCompetencyForModeration(tenantId: string, recordId: string): Promise<string> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("submit_cbet_assessment_for_moderation", {
+    p_tenant_id: tenantId,
+    p_record_id: recordId,
+  });
   if (error) throw new Error(error.message);
+  if (typeof data !== "string") throw new Error("The CBET moderation request returned no request ID.");
+  return data;
 }
