@@ -6,7 +6,7 @@ import { useAuth } from "../../src/core/auth/AuthContext";
 import type { TenantMembership } from "../../src/core/tenancy/types";
 import { StaffManagementPage } from "../../src/modules/institutions/pages/StaffManagementPage";
 import {
-  assignExistingStaffRole,
+  assignExistingStaffRoles,
   listAssignableTenantRoles,
   listManageableTenantRoles,
   listRolePermissionCatalog,
@@ -19,7 +19,7 @@ vi.mock("../../src/core/auth/AuthContext", () => ({
 }));
 
 vi.mock("../../src/modules/institutions/services/staffManagementService", () => ({
-  assignExistingStaffRole: vi.fn(),
+  assignExistingStaffRoles: vi.fn(),
   listAssignableTenantRoles: vi.fn(),
   listManageableTenantRoles: vi.fn(),
   listRolePermissionCatalog: vi.fn(),
@@ -58,32 +58,36 @@ const roleManagerMembership: TenantMembership = {
   subscriptionStatus: "active",
 };
 
+const mockAuthContext = (can: (permission: string) => boolean) => ({
+  session: {
+    userId: "principal-id",
+    email: "principal@school.example",
+    fullName: "Principal",
+    isPlatformSuperAdmin: false,
+    memberships: [roleManagerMembership],
+    activeTenantId: "tenant-id",
+    activeMembership: roleManagerMembership,
+  },
+  isLoading: false,
+  error: null,
+  isConfigured: true,
+  signIn: vi.fn(),
+  signInStudent: vi.fn(),
+  signUpStudent: vi.fn(),
+  signUp: vi.fn(),
+  signOut: vi.fn(),
+  switchInstitution: vi.fn(),
+  can,
+  moduleActive: () => true,
+  reloadSession: vi.fn(),
+});
+
 describe("custom institutional role management", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(useAuth).mockReturnValue({
-      session: {
-        userId: "principal-id",
-        email: "principal@school.example",
-        fullName: "Principal",
-        isPlatformSuperAdmin: false,
-        memberships: [roleManagerMembership],
-        activeTenantId: "tenant-id",
-        activeMembership: roleManagerMembership,
-      },
-      isLoading: false,
-      error: null,
-      isConfigured: true,
-      signIn: vi.fn(),
-      signInStudent: vi.fn(),
-      signUpStudent: vi.fn(),
-      signUp: vi.fn(),
-      signOut: vi.fn(),
-      switchInstitution: vi.fn(),
-      can: (permission) => permission === "rbac.roles.manage",
-      moduleActive: () => true,
-      reloadSession: vi.fn(),
-    });
+    vi.mocked(useAuth).mockReturnValue(
+      mockAuthContext((permission) => permission === "rbac.roles.manage")
+    );
     vi.mocked(listManageableTenantRoles).mockResolvedValue([]);
     vi.mocked(listRolePermissionCatalog).mockResolvedValue([
       {
@@ -94,6 +98,7 @@ describe("custom institutional role management", () => {
         is_sensitive: false,
       },
     ]);
+    vi.mocked(listTenantStaff).mockResolvedValue([]);
   });
 
   it("lets a role manager create a custom role with explicit permissions", async () => {
@@ -123,8 +128,50 @@ describe("custom institutional role management", () => {
       });
     });
     expect(screen.queryByRole("button", { name: "Assign Role" })).not.toBeInTheDocument();
-    expect(assignExistingStaffRole).not.toHaveBeenCalled();
+    expect(assignExistingStaffRoles).not.toHaveBeenCalled();
     expect(listAssignableTenantRoles).not.toHaveBeenCalled();
     expect(listTenantStaff).not.toHaveBeenCalled();
+  });
+
+  it("assigns primary and additional roles to a staff account", async () => {
+    vi.mocked(useAuth).mockReturnValue(
+      mockAuthContext((permission) => permission === "rbac.members.manage" || permission === "rbac.roles.manage")
+    );
+    vi.mocked(listAssignableTenantRoles).mockResolvedValue([
+      { id: "role-finance", code: "finance_officer", name: "Finance Officer", hierarchy_level: 30 },
+      { id: "role-library", code: "librarian", name: "Librarian", hierarchy_level: 20 },
+    ]);
+    vi.mocked(assignExistingStaffRoles).mockResolvedValue(undefined);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <StaffManagementPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    fireEvent.change(await screen.findByLabelText("Staff account email"), {
+      target: { value: "staff@school.example" },
+    });
+    fireEvent.change(screen.getByLabelText("Primary institution role"), {
+      target: { value: "role-finance" },
+    });
+    const additionalRoles = screen.getByLabelText("Additional roles (optional)") as HTMLSelectElement;
+    for (const option of additionalRoles.options) {
+      option.selected = option.value === "role-library";
+    }
+    fireEvent.change(additionalRoles);
+    fireEvent.click(screen.getByRole("button", { name: "Assign Roles" }));
+
+    await waitFor(() => {
+      expect(assignExistingStaffRoles).toHaveBeenCalledWith({
+        tenantId: "tenant-id",
+        email: "staff@school.example",
+        primaryRoleId: "role-finance",
+        additionalRoleIds: ["role-library"],
+      });
+    });
   });
 });

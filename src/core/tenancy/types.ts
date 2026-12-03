@@ -74,6 +74,8 @@ export interface TenantMembership {
   userId: string;
   roleCode: string;
   roleName: string;
+  roleCodes?: string[];
+  roleNames?: string[];
   permissions: string[];
   status: "invited" | "active" | "suspended" | "revoked";
   isDefault: boolean;

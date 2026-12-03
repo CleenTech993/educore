@@ -7,7 +7,7 @@ import { DataTable, type ColumnDef } from "../../../shared/components/DataTable"
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label, Select } from "../../../shared/components/ui";
 import { ErrorState, LoadingState, PermissionDeniedState, SuccessBanner } from "../../../shared/components/PageStates";
 import {
-  assignExistingStaffRole,
+  assignExistingStaffRoles,
   listAssignableTenantRoles,
   listManageableTenantRoles,
   listRolePermissionCatalog,
@@ -24,6 +24,7 @@ export function StaffManagementPage() {
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [roleId, setRoleId] = useState("");
+  const [additionalRoleIds, setAdditionalRoleIds] = useState<string[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [managedRoleId, setManagedRoleId] = useState("");
   const [managedRoleName, setManagedRoleName] = useState("");
@@ -59,10 +60,11 @@ export function StaffManagementPage() {
   }, [roleId, rolesQuery.data]);
 
   const assignMutation = useMutation({
-    mutationFn: () => assignExistingStaffRole({ tenantId, email, roleId }),
+    mutationFn: () => assignExistingStaffRoles({ tenantId, email, primaryRoleId: roleId, additionalRoleIds }),
     onSuccess: async () => {
       setFeedback(`Staff role assigned to ${email.trim()}.`);
       setEmail("");
+      setAdditionalRoleIds([]);
       await queryClient.invalidateQueries({ queryKey: ["tenant-staff", tenantId] });
     },
   });
@@ -110,7 +112,7 @@ export function StaffManagementPage() {
   const columns: ColumnDef<TenantStaffRow>[] = [
     { key: "name", header: "Staff member", render: (staff) => staff.full_name },
     { key: "email", header: "Email", render: (staff) => <span className="font-mono text-xs">{staff.email}</span> },
-    { key: "role", header: "Role", render: (staff) => staff.role_name },
+    { key: "role", header: "Roles", render: (staff) => (staff.role_names ?? [staff.role_name]).join(", ") },
     {
       key: "status",
       header: "Status",
@@ -285,12 +287,13 @@ export function StaffManagementPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><UserPlus className="h-4 w-4" /> Assign a staff role</CardTitle>
             <CardDescription>
-              Enter the email used by the staff member&apos;s verified EduCore account. Principal, student, and guardian roles are managed separately.
+              Enter the email used by the staff member&apos;s verified EduCore account. Choose a primary role and any additional roles. Principal, deputy principal, student, and guardian roles are managed separately.
+              Assigning an existing staff account replaces its current primary and additional role set.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form
-              className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end"
               onSubmit={(event) => {
                 event.preventDefault();
                 setFeedback(null);
@@ -310,15 +313,45 @@ export function StaffManagementPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="staff-role">Institution role</Label>
-                <Select id="staff-role" value={roleId} onChange={(event) => setRoleId(event.target.value)} required>
+                <Label htmlFor="staff-role">Primary institution role</Label>
+                <Select
+                  id="staff-role"
+                  value={roleId}
+                  onChange={(event) => {
+                    setRoleId(event.target.value);
+                    setAdditionalRoleIds((current) => current.filter((id) => id !== event.target.value));
+                  }}
+                  required
+                >
                   {(rolesQuery.data ?? []).map((role) => (
                     <option key={role.id} value={role.id}>{role.name}</option>
                   ))}
                 </Select>
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="staff-additional-roles">Additional roles (optional)</Label>
+                <Select
+                  id="staff-additional-roles"
+                  multiple
+                  value={additionalRoleIds}
+                  onChange={(event) =>
+                    setAdditionalRoleIds(
+                      Array.from(event.currentTarget.selectedOptions, (option) => option.value)
+                    )
+                  }
+                  className="min-h-24"
+                  disabled={!roleId}
+                >
+                  {(rolesQuery.data ?? [])
+                    .filter((role) => role.id !== roleId)
+                    .map((role) => (
+                      <option key={role.id} value={role.id}>{role.name}</option>
+                    ))}
+                </Select>
+                <p className="text-[11px] text-slate-500">Use Ctrl or Command to select multiple roles.</p>
+              </div>
               <Button type="submit" disabled={!roleId || assignMutation.isPending || rolesQuery.isLoading}>
-                {assignMutation.isPending ? "Assigning..." : "Assign Role"}
+                {assignMutation.isPending ? "Assigning..." : "Assign Roles"}
               </Button>
             </form>
             <p className="mt-3 text-[11px] text-slate-500">
