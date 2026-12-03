@@ -65,6 +65,18 @@ function createPendingSession(): UserSessionContext {
   };
 }
 
+function createPlatformSessionWithoutMembership(): UserSessionContext {
+  return {
+    userId: "platform-admin-id",
+    email: "platform@example.com",
+    fullName: "Platform Admin",
+    isPlatformSuperAdmin: true,
+    memberships: [],
+    activeTenantId: null,
+    activeMembership: null,
+  };
+}
+
 function CurrentPath() {
   const location = useLocation();
   return <div>Current path: {location.pathname}</div>;
@@ -142,5 +154,10 @@ describe("platform route authorization", () => {
   it("keeps a pending first administrator out of protected app routes", () => {
     renderProtectedPath("/app/dashboard", createPendingSession());
     expect(screen.getByText("Approval status")).toBeInTheDocument();
+  });
+
+  it("routes platform admins without an institution membership to the platform console", () => {
+    renderProtectedPath("/app/dashboard", createPlatformSessionWithoutMembership());
+    expect(screen.getByText("Super Admin Console")).toBeInTheDocument();
   });
 });

@@ -76,15 +76,17 @@ export function AppShell() {
   const [darkMode, setDarkMode] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
   const [switchError, setSwitchError] = useState<string | null>(null);
+  const hasActiveInstitutionMembership = Boolean(session?.activeMembership);
 
   const visibleNav = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
     return NAV_ITEMS.filter((item) => {
+      if (!hasActiveInstitutionMembership) return false;
       if (item.moduleCode !== "institutions" && !moduleActive(item.moduleCode)) return false;
       if (!q) return true;
       return item.label.toLowerCase().includes(q);
     });
-  }, [globalSearch, moduleActive]);
+  }, [globalSearch, hasActiveInstitutionMembership, moduleActive]);
 
   const toggleTheme = () => {
     const next = !darkMode;

@@ -23,6 +23,15 @@ export function ProtectedRoute({ children, redirectPath }: { children: React.Rea
     return <Navigate to={getAuthenticatedHomePath(session)} replace />;
   }
 
+  if (
+    session.isPlatformSuperAdmin &&
+    !session.activeMembership &&
+    redirectPath !== "/super-admin" &&
+    redirectPath !== "/platform"
+  ) {
+    return <Navigate to="/super-admin" replace />;
+  }
+
   if (session.pendingInstitutionAdminApproval && !session.isPlatformSuperAdmin) {
     return <Navigate to="/admin-login" replace />;
   }
