@@ -23,6 +23,7 @@ export interface StudentRow {
   gender: string;
   date_of_birth: string;
   national_id: string | null;
+  photo_url: string | null;
   email: string;
   phone: string;
   county: string | null;

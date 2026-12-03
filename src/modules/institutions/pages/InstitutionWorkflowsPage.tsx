@@ -172,6 +172,22 @@ export function InstitutionWorkflowsPage() {
         await queryClient.invalidateQueries({ queryKey: ["exam-results", tenantId] });
       } else if (variables.entityType === "cbet_assessment") {
         await queryClient.invalidateQueries({ queryKey: ["cbet-assessments", tenantId] });
+      } else if (variables.entityType === "graduation_clearance") {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["clearances", tenantId] }),
+          queryClient.invalidateQueries({ queryKey: ["alumni", tenantId] }),
+          queryClient.invalidateQueries({ queryKey: ["students", tenantId] }),
+        ]);
+      } else if (variables.entityType === "payroll_run") {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["payroll-runs", tenantId] }),
+          queryClient.invalidateQueries({ queryKey: ["payroll-payslips", tenantId] }),
+        ]);
+      } else if (variables.entityType === "inventory_stock_movement") {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["inventory", tenantId] }),
+          queryClient.invalidateQueries({ queryKey: ["inventory-stock-movements", tenantId] }),
+        ]);
       }
     },
   });
@@ -186,7 +202,10 @@ export function InstitutionWorkflowsPage() {
     onSuccess: async () => {
       setFeedback("Approval request cancelled.");
       setCancellationReason("");
-      await invalidateWorkflowData();
+      await Promise.all([
+        invalidateWorkflowData(),
+        queryClient.invalidateQueries({ queryKey: ["inventory-stock-movements", tenantId] }),
+      ]);
     },
   });
 

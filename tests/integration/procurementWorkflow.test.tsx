@@ -6,7 +6,9 @@ import type { TenantMembership } from "../../src/core/tenancy/types";
 import { InventoryProcurementPage } from "../../src/modules/inventory/pages/InventoryProcurementPage";
 import {
   listInventoryItems,
+  listInventoryStockMovements,
   listPurchaseRequisitions,
+  submitInventoryStockMovement,
   submitPurchaseRequisitionForApproval,
 } from "../../src/modules/inventory/services/inventoryService";
 
@@ -16,7 +18,9 @@ vi.mock("../../src/core/auth/AuthContext", () => ({
 
 vi.mock("../../src/modules/inventory/services/inventoryService", () => ({
   listInventoryItems: vi.fn(),
+  listInventoryStockMovements: vi.fn(),
   listPurchaseRequisitions: vi.fn(),
+  submitInventoryStockMovement: vi.fn(),
   submitPurchaseRequisitionForApproval: vi.fn(),
 }));
 
@@ -58,6 +62,40 @@ const pendingRequisition = {
   current_step_name: null,
 };
 
+const stockItem = {
+  id: "item-1",
+  tenant_id: "tenant-1",
+  item_code: "LAB-001",
+  name: "Safety gloves",
+  category: "Lab supplies",
+  unit_of_measure: "pairs",
+  quantity_on_hand: 20,
+  reorder_level: 5,
+  is_fixed_asset: false,
+};
+
+const pendingStockMovement = {
+  id: "movement-1",
+  tenant_id: "tenant-1",
+  inventory_item_id: "item-1",
+  item_code: "LAB-001",
+  item_name: "Safety gloves",
+  unit_of_measure: "pairs",
+  movement_type: "issue" as const,
+  quantity_delta: -2,
+  quantity_before: null,
+  quantity_after: null,
+  status: "pending" as const,
+  reason: "Issue for practical class",
+  reference_number: "STORE-100",
+  submitted_by: "user-1",
+  decided_by: null,
+  created_at: "2026-12-03T08:00:00Z",
+  decided_at: null,
+  workflow_request_status: "pending" as const,
+  current_step_name: "Stores supervisor",
+};
+
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -94,7 +132,9 @@ describe("procurement sequential approvals", () => {
       reloadSession: vi.fn(),
     });
     vi.mocked(listInventoryItems).mockResolvedValue([]);
+    vi.mocked(listInventoryStockMovements).mockResolvedValue([]);
     vi.mocked(listPurchaseRequisitions).mockResolvedValue([pendingRequisition]);
+    vi.mocked(submitInventoryStockMovement).mockResolvedValue("movement-1");
     vi.mocked(submitPurchaseRequisitionForApproval).mockResolvedValue("workflow-request-1");
   });
 
@@ -132,5 +172,46 @@ describe("procurement sequential approvals", () => {
     expect(
       await screen.findByText("Configure an active workflow with code purchase_requisition before submitting requisitions.")
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["receipt", "5", 5],
+    ["issue", "2.5", 2.5],
+    ["adjustment", "-1.5", -1.5],
+  ] as const)("submits a %s stock movement for sequential approval", async (type, quantity, expectedQuantity) => {
+    vi.mocked(listInventoryItems).mockResolvedValue([stockItem]);
+    renderPage();
+
+    await screen.findByRole("option", { name: "LAB-001 — Safety gloves" });
+    fireEvent.change(await screen.findByLabelText("Inventory item"), { target: { value: "item-1" } });
+    fireEvent.change(screen.getByLabelText("Movement type"), { target: { value: type } });
+    fireEvent.change(
+      screen.getByLabelText(type === "adjustment" ? "Signed adjustment quantity" : "Quantity"),
+      { target: { value: quantity } }
+    );
+    fireEvent.change(screen.getByLabelText("Movement reason"), { target: { value: "Issue for practical class" } });
+    fireEvent.change(screen.getByLabelText("Movement reference"), { target: { value: "STORE-100" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit stock movement for approval" }));
+
+    await waitFor(() => {
+      expect(submitInventoryStockMovement).toHaveBeenCalledWith({
+        tenantId: "tenant-1",
+        inventoryItemId: "item-1",
+        movementType: type,
+        quantity: expectedQuantity,
+        reason: "Issue for practical class",
+        referenceNumber: "STORE-100",
+      });
+    });
+    expect(await screen.findByText(/Stock movement submitted for sequential approval/)).toBeInTheDocument();
+  });
+
+  it("shows pending movement approval and does not apply or expose direct stock decisions", async () => {
+    vi.mocked(listInventoryStockMovements).mockResolvedValue([pendingStockMovement]);
+    renderPage();
+
+    expect(await screen.findByText("Awaiting Stores supervisor")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
   });
 });

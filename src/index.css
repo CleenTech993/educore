@@ -57,4 +57,30 @@
   main {
     padding: 0 !important;
   }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #student-id-card-print,
+  #student-id-card-print * {
+    visibility: visible !important;
+  }
+
+  #student-id-card-print {
+    display: block !important;
+    position: fixed;
+    left: 0;
+    top: 0;
+  }
+
+  #student-id-card-print header {
+    display: flex !important;
+  }
+
+  .student-id-card {
+    width: 85.6mm;
+    height: 54mm;
+    border-radius: 0 !important;
+  }
 }

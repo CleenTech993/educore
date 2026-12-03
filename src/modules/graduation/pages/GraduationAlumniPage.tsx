@@ -6,13 +6,11 @@ import { ModuleGate } from "../../../shared/components/ModuleGate";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, KpiCard } from "../../../shared/components/ui";
 import { DataTable, type ColumnDef } from "../../../shared/components/DataTable";
 import { LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
-import { listProgrammes } from "../../academics/services/academicsService";
-import { listStudents } from "../../students/services/studentsService";
 import {
-  finalizeGraduationAndConvertAlumni,
   isFullyClearedForGraduation,
   listAlumniProfiles,
   listStudentClearances,
+  submitGraduationForApproval,
   type AlumniProfileRow,
   type StudentClearanceRow,
 } from "../services/graduationService";
@@ -25,41 +23,47 @@ export function GraduationAlumniPage() {
 
   const clearancesQuery = useQuery({ queryKey: ["clearances", tenantId], queryFn: () => listStudentClearances(tenantId), enabled: Boolean(tenantId) });
   const alumniQuery = useQuery({ queryKey: ["alumni", tenantId], queryFn: () => listAlumniProfiles(tenantId), enabled: Boolean(tenantId) });
-  const studentsQuery = useQuery({ queryKey: ["students", tenantId], queryFn: () => listStudents(tenantId), enabled: Boolean(tenantId) });
-  const progsQuery = useQuery({ queryKey: ["programmes", tenantId], queryFn: () => listProgrammes(tenantId), enabled: Boolean(tenantId) });
 
-  const conferMutation = useMutation({
-    mutationFn: (c: StudentClearanceRow) => {
-      const st = studentsQuery.data?.find((s) => s.id === c.student_id);
-      const prog = progsQuery.data?.find((p) => p.id === st?.programme_id);
-      return finalizeGraduationAndConvertAlumni({
-        tenantId,
-        clearance: c,
-        programmeName: prog?.name ?? "TVET Accredited Programme",
-        graduationYear: new Date().getFullYear(),
-      });
-    },
+  const approvalMutation = useMutation({
+    mutationFn: (clearanceId: string) => submitGraduationForApproval(tenantId, clearanceId),
     onSuccess: () => {
-      setFeedback("Student graduated and converted to Alumni directory.");
+      setFeedback("Graduation conferment submitted for sequential approval.");
       void queryClient.invalidateQueries({ queryKey: ["clearances", tenantId] });
-      void queryClient.invalidateQueries({ queryKey: ["alumni", tenantId] });
-      void queryClient.invalidateQueries({ queryKey: ["students", tenantId] });
+      void queryClient.invalidateQueries({ queryKey: ["institution-workflow-inbox", tenantId] });
+      void queryClient.invalidateQueries({ queryKey: ["my-institution-workflow-requests", tenantId] });
     },
   });
 
   const clearanceCols: ColumnDef<StudentClearanceRow>[] = [
-    { key: "student", header: "Candidate", render: (c) => studentsQuery.data?.find((s) => s.id === c.student_id)?.admission_number ?? c.student_id },
+    { key: "student", header: "Candidate", render: (c) => c.admission_number },
     { key: "acad", header: "Academic", render: (c) => <Badge tone={c.academic_status === "cleared" ? "success" : "warning"}>{c.academic_status}</Badge> },
     { key: "fin", header: "Finance", render: (c) => <Badge tone={c.finance_status === "cleared" ? "success" : "warning"}>{c.finance_status}</Badge> },
     { key: "lib", header: "Library", render: (c) => <Badge tone={c.library_status === "cleared" ? "success" : "warning"}>{c.library_status}</Badge> },
     { key: "hostel", header: "Hostel", render: (c) => <Badge tone={c.hostel_status === "cleared" ? "success" : "warning"}>{c.hostel_status}</Badge> },
-    { key: "final", header: "Registrar", render: (c) => <Badge tone={c.registrar_final_status === "cleared" ? "success" : "neutral"}>{c.registrar_final_status}</Badge> },
+    { key: "department", header: "Department", render: (c) => <Badge tone={c.department_status === "cleared" ? "success" : "warning"}>{c.department_status}</Badge> },
+    {
+      key: "final",
+      header: "Registrar",
+      render: (c) => (
+        <Badge tone={c.registrar_final_status === "cleared" ? "success" : c.registrar_final_status === "rejected" ? "danger" : "neutral"}>
+          {c.workflow_request_status === "pending"
+            ? `Awaiting ${c.current_step_name ?? "approval"}`
+            : c.registrar_final_status}
+        </Badge>
+      ),
+    },
     {
       key: "act",
-      header: "Confer",
+      header: "Conferment approval",
       render: (c) =>
-        isFullyClearedForGraduation(c) && c.registrar_final_status !== "cleared" ? (
-          <Button size="sm" onClick={() => conferMutation.mutate(c)}>Confer & Convert</Button>
+        isFullyClearedForGraduation(c) &&
+        c.registrar_final_status !== "cleared" &&
+        c.workflow_request_status !== "pending" ? (
+          <Button size="sm" disabled={approvalMutation.isPending} onClick={() => approvalMutation.mutate(c.id)}>
+            {c.workflow_request_status === "rejected" || c.registrar_final_status === "rejected"
+              ? "Resubmit for approval"
+              : "Submit for approval"}
+          </Button>
         ) : null,
     },
   ];
@@ -80,6 +84,11 @@ export function GraduationAlumniPage() {
         </div>
 
         {feedback && <SuccessBanner message={feedback} />}
+        {(approvalMutation.error || clearancesQuery.error || alumniQuery.error) && (
+          <p role="alert" className="text-sm text-red-600">
+            {(approvalMutation.error ?? clearancesQuery.error ?? alumniQuery.error)?.message}
+          </p>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-3">
           <KpiCard title="Clearance Candidates" value={(clearancesQuery.data ?? []).length} icon={<GraduationCap className="h-4 w-4" />} />

@@ -16,9 +16,20 @@ vi.mock("../../src/core/auth/AuthContext", () => ({
 
 vi.mock("../../src/modules/hr/services/hrService", () => ({
   calculateKenyaStatutoryPayroll: vi.fn(),
+  createPayrollRun: vi.fn(),
   listLeaveRequests: vi.fn(),
+  listPayrollBankExport: vi.fn(),
+  listPayrollDisbursements: vi.fn(),
+  listPayrollRunPayslips: vi.fn(),
+  listPayrollRuns: vi.fn(),
+  listStaffPayoutAccounts: vi.fn(),
   listStaffProfiles: vi.fn(),
+  recordPayrollDisbursement: vi.fn(),
+  reversePayrollDisbursement: vi.fn(),
+  submitPayrollRunForApproval: vi.fn(),
   submitLeaveRequestForApproval: vi.fn(),
+  upsertStaffPayoutAccount: vi.fn(),
+  updatePayrollPayslipAdjustments: vi.fn(),
 }));
 
 const membership: TenantMembership = {

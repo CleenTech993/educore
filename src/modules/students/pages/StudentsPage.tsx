@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, ShieldCheck, Users } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
@@ -35,6 +35,18 @@ export function StudentsPage() {
   const [importUrl, setImportUrl] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
   const [isLoadingCsv, setIsLoadingCsv] = useState(false);
+  const [idCardStudent, setIdCardStudent] = useState<StudentRow | null>(null);
+
+  useEffect(() => {
+    if (!idCardStudent) return;
+    const afterPrint = () => setIdCardStudent(null);
+    window.addEventListener("afterprint", afterPrint);
+    const printTimer = window.setTimeout(() => window.print(), 150);
+    return () => {
+      window.clearTimeout(printTimer);
+      window.removeEventListener("afterprint", afterPrint);
+    };
+  }, [idCardStudent]);
 
   const studentsQuery = useQuery({ queryKey: ["students", tenantId], queryFn: () => listStudents(tenantId), enabled: Boolean(tenantId) });
   const progsQuery = useQuery({ queryKey: ["programmes", tenantId], queryFn: () => listProgrammes(tenantId), enabled: Boolean(tenantId) });
@@ -170,6 +182,11 @@ export function StudentsPage() {
           {can("students.manage") && s.status === "active" && (
             <Button size="sm" variant="outline" onClick={() => statusMutation.mutate({ s, to: "deferred" })}>
               Defer
+            </Button>
+          )}
+          {can("students.manage") && s.status === "active" && (
+            <Button size="sm" variant="outline" onClick={() => setIdCardStudent(s)}>
+              Print ID card
             </Button>
           )}
           <Button size="sm" variant="ghost" title="DPA 2019 Export" onClick={() => handleDpaExport(s)}>
@@ -321,6 +338,39 @@ export function StudentsPage() {
               </CardContent>
             </Card>
           </>
+        )}
+        {idCardStudent && (
+          <div id="student-id-card-print" className="hidden print:block">
+            <article className="student-id-card overflow-hidden rounded-lg border-2 border-blue-900 bg-white text-slate-900">
+              <header className="flex items-center gap-2 bg-blue-900 px-4 py-2 text-white">
+                {session?.activeMembership?.institution.branding.logoUrl && (
+                  <img
+                    className="h-8 w-8 rounded bg-white object-contain p-0.5"
+                    src={session.activeMembership.institution.branding.logoUrl}
+                    alt=""
+                  />
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold">{session?.activeMembership?.institution.name ?? "Institution"}</p>
+                  <p className="text-[9px] uppercase tracking-widest">Student identification</p>
+                </div>
+              </header>
+              <div className="flex h-[calc(100%-52px)] items-center gap-3 p-3">
+                <div className="relative flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden rounded border bg-slate-100 text-xl font-bold text-blue-900">
+                  <span>{`${idCardStudent.first_name[0] ?? ""}${idCardStudent.last_name[0] ?? ""}`}</span>
+                  {idCardStudent.photo_url && (
+                    <img className="absolute inset-0 h-full w-full object-cover" src={idCardStudent.photo_url} alt="" />
+                  )}
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <p className="text-base font-bold">{idCardStudent.first_name} {idCardStudent.middle_name ?? ""} {idCardStudent.last_name}</p>
+                  <p className="font-mono text-xs font-semibold">{idCardStudent.admission_number}</p>
+                  <p className="truncate text-[10px]">{progsQuery.data?.find((programme) => programme.id === idCardStudent.programme_id)?.name ?? "Programme"}</p>
+                  <p className="truncate text-[10px]">{campusesQuery.data?.find((campus) => campus.id === idCardStudent.campus_id)?.name ?? "Campus"}</p>
+                </div>
+              </div>
+            </article>
+          </div>
         )}
       </div>
     </ModuleGate>

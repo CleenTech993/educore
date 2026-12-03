@@ -24,7 +24,11 @@ export function formatDateKe(dateInput: string | Date | null | undefined): strin
 }
 
 export function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>): void {
-  const escape = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
+  const escape = (val: string | number) => {
+    const text = String(val);
+    const safeText = typeof val === "string" && /^[\s]*[=+\-@]/.test(text) ? `'${text}` : text;
+    return `"${safeText.replace(/"/g, '""')}"`;
+  };
   const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
