@@ -59,7 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         client
           .from("tenant_memberships")
           .select(`
-            id, tenant_id, user_id, status, is_default, scoped_campus_id, scoped_department_id,
+            id, tenant_id, user_id, role_id, status, is_default, scoped_campus_id, scoped_department_id,
             role:tenant_roles(code, name),
             institution:institutions(*)
           `)
@@ -74,6 +74,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { data: membershipRows } = membershipsResult;
       const tenantIds = [...new Set((membershipRows ?? []).map((row: Record<string, unknown>) => String(row.tenant_id)))];
       let entitlementsByTenant = new Map<string, Array<{ module_code: ModuleCode; is_enabled: boolean }>>();
+      const permissionsByRole = new Map<string, string[]>();
 
       if (tenantIds.length > 0) {
         const { data: entitlementRows, error: entitlementError } = await client
@@ -92,6 +93,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           });
           entitlementsByTenant.set(tenantId, tenantEntitlements);
         }
+
+        const { data: rolePermissionRows, error: rolePermissionError } = await client
+          .from("tenant_role_permissions")
+          .select("tenant_id, role_id, permission:permissions(code)")
+          .in("tenant_id", tenantIds);
+        if (rolePermissionError) throw rolePermissionError;
+
+        for (const rolePermission of rolePermissionRows ?? []) {
+          const permissionRows = rolePermission.permission;
+          const permission = Array.isArray(permissionRows) ? permissionRows[0] : permissionRows;
+          if (!permission || typeof permission.code !== "string") continue;
+          const roleId = String(rolePermission.role_id);
+          const rolePermissions = permissionsByRole.get(roleId) ?? [];
+          rolePermissions.push(permission.code);
+          permissionsByRole.set(roleId, rolePermissions);
+        }
       }
 
       const memberships: TenantMembership[] = (membershipRows ?? []).map((row: Record<string, unknown>) => {
@@ -105,7 +122,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           userId: String(row.user_id),
           roleCode: role?.code ?? "staff",
           roleName: role?.name ?? "Staff",
-          permissions: role?.code === "principal" || role?.code === "deputy_principal" ? ["*"] : [],
+          permissions: role?.code === "principal" || role?.code === "deputy_principal"
+            ? ["*"]
+            : permissionsByRole.get(String(row.role_id)) ?? [],
           status: row.status as TenantMembership["status"],
           isDefault: Boolean(row.is_default),
           scopedCampusId: row.scoped_campus_id ? String(row.scoped_campus_id) : undefined,

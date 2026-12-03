@@ -74,10 +74,14 @@ export function InstitutionSetupPage() {
   const [heroBadge, setHeroBadge] = useState(DEFAULT_WEBSITE_CONFIG.hero_badge);
   const [heroTitle, setHeroTitle] = useState(DEFAULT_WEBSITE_CONFIG.hero_title);
   const [heroSubtitle, setHeroSubtitle] = useState(DEFAULT_WEBSITE_CONFIG.hero_subtitle);
+  const [heroImageUrl, setHeroImageUrl] = useState(DEFAULT_WEBSITE_CONFIG.hero_image_url);
   const [aboutText, setAboutText] = useState(DEFAULT_WEBSITE_CONFIG.about_text);
   const [vision, setVision] = useState(DEFAULT_WEBSITE_CONFIG.vision);
   const [mission, setMission] = useState(DEFAULT_WEBSITE_CONFIG.mission);
   const [principalMsg, setPrincipalMsg] = useState(DEFAULT_WEBSITE_CONFIG.principal_message);
+  const [showProgrammes, setShowProgrammes] = useState(DEFAULT_WEBSITE_CONFIG.show_programmes);
+  const [showAdmissionsCta, setShowAdmissionsCta] = useState(DEFAULT_WEBSITE_CONFIG.show_admissions_cta);
+  const [showAnnouncements, setShowAnnouncements] = useState(DEFAULT_WEBSITE_CONFIG.show_announcements);
 
   useEffect(() => {
     const inst = siteQuery.data?.institution;
@@ -91,10 +95,14 @@ export function InstitutionSetupPage() {
     setHeroBadge(inst.website_config.hero_badge);
     setHeroTitle(inst.website_config.hero_title);
     setHeroSubtitle(inst.website_config.hero_subtitle);
+    setHeroImageUrl(inst.website_config.hero_image_url);
     setAboutText(inst.website_config.about_text);
     setVision(inst.website_config.vision);
     setMission(inst.website_config.mission);
     setPrincipalMsg(inst.website_config.principal_message);
+    setShowProgrammes(inst.website_config.show_programmes);
+    setShowAdmissionsCta(inst.website_config.show_admissions_cta);
+    setShowAnnouncements(inst.website_config.show_announcements);
   }, [siteQuery.data]);
 
   const deptForm = useForm<z.infer<typeof deptSchema>>({ resolver: zodResolver(deptSchema) });
@@ -132,11 +140,15 @@ export function InstitutionSetupPage() {
           hero_badge: heroBadge,
           hero_title: heroTitle,
           hero_subtitle: heroSubtitle,
+          hero_image_url: heroImageUrl.trim(),
           motto,
           about_text: aboutText,
           vision,
           mission,
           principal_message: principalMsg,
+          show_programmes: showProgrammes,
+          show_admissions_cta: showAdmissionsCta,
+          show_announcements: showAnnouncements,
         },
       }),
     onSuccess: async () => {
@@ -155,7 +167,7 @@ export function InstitutionSetupPage() {
   };
 
   return (
-    <ModuleGate moduleCode="institutions" requiredPermission="institution.structure.manage" moduleTitle="Institution Setup">
+    <ModuleGate moduleCode="institutions" moduleTitle="Institution Setup">
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -165,7 +177,7 @@ export function InstitutionSetupPage() {
             </p>
           </div>
           {slug && (
-            <Link to={`/i/${slug}`} target="_blank">
+            <Link to={`/i/${slug}`} target="_blank" rel="noopener noreferrer">
               <Button variant="outline" size="sm">
                 <ExternalLink className="h-3.5 w-3.5" /> View Live School Website (/i/{slug})
               </Button>
@@ -174,11 +186,18 @@ export function InstitutionSetupPage() {
         </div>
 
         {feedback && <SuccessBanner message={feedback} />}
+        {saveWebsiteMutation.error && (
+          <ErrorState error={saveWebsiteMutation.error instanceof Error ? saveWebsiteMutation.error.message : "Failed to save school website changes."} />
+        )}
+        {siteQuery.error && (
+          <ErrorState error={siteQuery.error instanceof Error ? siteQuery.error.message : "Failed to load school website settings."} />
+        )}
         {(campusesQuery.error || deptsQuery.error || facilitiesQuery.error) && (
           <ErrorState error="Failed to load institutional structure records." />
         )}
 
         {/* Website & Theme Customizer */}
+        <ModuleGate moduleCode="institutions" requiredPermission="institution.settings.update" moduleTitle="School Website Customizer">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -186,7 +205,7 @@ export function InstitutionSetupPage() {
               School Website &amp; Theme Customizer
             </CardTitle>
             <CardDescription>
-              Public URL: <code className="font-mono">/i/{slug}</code> • Student Login:{" "}
+              Public URL: <code className="font-mono">/i/{slug}</code> • Customize the content, images, theme and visible sections, then preview the public site. Student Login:{" "}
               <code className="font-mono">/i/{slug}/student-login</code> • Admin Login:{" "}
               <code className="font-mono">/i/{slug}/admin-login</code>
             </CardDescription>
@@ -218,6 +237,17 @@ export function InstitutionSetupPage() {
               <Label>Institution Logo URL</Label>
               <Input value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} placeholder="https://.../logo.png" />
             </div>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <Label htmlFor="website-hero-image">Hero Image URL (HTTPS)</Label>
+              <Input
+                id="website-hero-image"
+                type="url"
+                value={heroImageUrl}
+                onChange={(e) => setHeroImageUrl(e.target.value)}
+                placeholder="https://school.example/images/campus.jpg"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">Use an image hosted by your school or an approved image provider.</p>
+            </div>
             <div>
               <Label>School Motto</Label>
               <Input value={motto} onChange={(e) => setMotto(e.target.value)} />
@@ -236,19 +266,56 @@ export function InstitutionSetupPage() {
             </div>
             <div>
               <Label>About Summary</Label>
-              <Input value={aboutText} onChange={(e) => setAboutText(e.target.value)} />
+              <textarea
+                value={aboutText}
+                onChange={(e) => setAboutText(e.target.value)}
+                rows={3}
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              />
             </div>
             <div>
               <Label>Vision Statement</Label>
-              <Input value={vision} onChange={(e) => setVision(e.target.value)} />
+              <textarea
+                value={vision}
+                onChange={(e) => setVision(e.target.value)}
+                rows={3}
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              />
             </div>
             <div>
               <Label>Mission Statement</Label>
-              <Input value={mission} onChange={(e) => setMission(e.target.value)} />
+              <textarea
+                value={mission}
+                onChange={(e) => setMission(e.target.value)}
+                rows={3}
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              />
             </div>
             <div className="sm:col-span-2 lg:col-span-3">
               <Label>Principal&apos;s Welcome Message</Label>
-              <Input value={principalMsg} onChange={(e) => setPrincipalMsg(e.target.value)} />
+              <textarea
+                value={principalMsg}
+                onChange={(e) => setPrincipalMsg(e.target.value)}
+                rows={3}
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <p className="mb-2 text-xs font-semibold text-slate-700">Visible website sections</p>
+              <div className="flex flex-wrap gap-x-6 gap-y-3 rounded-lg bg-slate-50 p-4">
+                <label className="inline-flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={showProgrammes} onChange={(e) => setShowProgrammes(e.target.checked)} />
+                  Show programmes
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={showAdmissionsCta} onChange={(e) => setShowAdmissionsCta(e.target.checked)} />
+                  Show admissions buttons
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={showAnnouncements} onChange={(e) => setShowAnnouncements(e.target.checked)} />
+                  Show public notices
+                </label>
+              </div>
             </div>
             <div className="sm:col-span-2 lg:col-span-3">
               <Button onClick={() => saveWebsiteMutation.mutate()} disabled={saveWebsiteMutation.isPending}>
@@ -257,10 +324,12 @@ export function InstitutionSetupPage() {
             </div>
           </CardContent>
         </Card>
+        </ModuleGate>
 
         {(campusesQuery.isLoading || deptsQuery.isLoading) ? (
           <LoadingState />
         ) : (
+          <ModuleGate moduleCode="institutions" requiredPermission="institution.structure.manage" moduleTitle="Institution Structure">
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
@@ -349,6 +418,7 @@ export function InstitutionSetupPage() {
               </CardContent>
             </Card>
           </div>
+          </ModuleGate>
         )}
       </div>
     </ModuleGate>
