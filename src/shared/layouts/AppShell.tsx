@@ -28,6 +28,7 @@ import {
   UserCheck,
   Users,
   Wallet,
+  Wrench,
   X,
 } from "lucide-react";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -45,6 +46,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: "/app/dashboard", label: "Dashboard", moduleCode: "institutions", icon: <LayoutDashboard className="h-4 w-4" /> },
   { to: "/app/institution", label: "Institution Setup", moduleCode: "institutions", icon: <Building2 className="h-4 w-4" /> },
+  { to: "/app/facilities", label: "Facilities & Maintenance", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" /> },
   { to: "/app/staff", label: "Staff & Roles", moduleCode: "institutions", icon: <Users className="h-4 w-4" /> },
   { to: "/app/workflows", label: "Approvals & Workflows", moduleCode: "institutions", icon: <GitBranch className="h-4 w-4" /> },
   { to: "/app/admissions", label: "Admissions", moduleCode: "admissions", icon: <UserCheck className="h-4 w-4" /> },

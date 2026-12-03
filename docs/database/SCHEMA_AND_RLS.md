@@ -30,3 +30,4 @@
 - `0038_payroll_manual_bank_disbursements.sql` — Adds a permission-checked, audited staff payout-account registry, approval-time bank-detail snapshots, protected bank-batch export, and per-payslip manual payment reconciliation and reversal records.
 - `0039_library_circulation_and_reservations.sql` — Adds library loan/fine settings, reservation queues, copy condition management, permission-checked catalogue and circulation RPCs, and audited issue, return, reservation, and fine reconciliation operations.
 - `0040_accommodation_operations.sql` — Adds tenant-scoped hostel applications and placement, room fees issued as student invoices, bed transfers, maintenance work orders, and checkout clearance through audited `hostel.manage` RPCs.
+- `0041_facilities_maintenance_and_work_orders.sql` — Adds permission-checked facility service requests, inspection records, assigned work orders, completion history, and material issues linked to approved inventory stock movements.
