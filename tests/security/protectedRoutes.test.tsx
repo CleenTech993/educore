@@ -89,6 +89,8 @@ function renderProtectedPath(path: string, session: UserSessionContext | null) {
     error: null,
     isConfigured: true,
     signIn: vi.fn(),
+    signInStudent: vi.fn().mockResolvedValue(null),
+    signUpStudent: vi.fn().mockResolvedValue({ needsEmailConfirmation: true }),
     signUp: vi.fn(),
     signOut: vi.fn(),
     switchInstitution: vi.fn(),

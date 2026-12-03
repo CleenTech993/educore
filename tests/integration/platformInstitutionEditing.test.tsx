@@ -43,6 +43,8 @@ describe("Platform Super Admin institution registration editor", () => {
       error: null,
       isConfigured: true,
       signIn: vi.fn(),
+      signInStudent: vi.fn().mockResolvedValue(null),
+      signUpStudent: vi.fn().mockResolvedValue({ needsEmailConfirmation: true }),
       signUp: vi.fn(),
       signOut: vi.fn(),
       switchInstitution: vi.fn(),

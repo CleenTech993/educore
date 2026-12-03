@@ -9,7 +9,6 @@ import {
   Clock3,
   GraduationCap,
   Landmark,
-  Lock,
   MapPin,
   Phone,
   Users,
@@ -105,12 +104,6 @@ export function SchoolWebsiteTemplate({ site }: { site: PublicInstitutionSiteBun
               style={{ backgroundColor: institution.primary_color }}
             >
               <Users className="h-3.5 w-3.5" /> Student Login
-            </Link>
-            <Link
-              to={`/i/${institution.slug}/admin-login`}
-              className="hidden h-8 items-center gap-1.5 rounded-md border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:inline-flex"
-            >
-              <Lock className="h-3.5 w-3.5" /> Staff Login
             </Link>
           </div>
           <nav aria-label="Mobile school website" className="flex w-full gap-5 overflow-x-auto whitespace-nowrap pb-1 text-xs font-medium text-slate-600 lg:hidden">

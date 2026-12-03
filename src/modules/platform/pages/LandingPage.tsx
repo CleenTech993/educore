@@ -11,10 +11,8 @@ import {
   CreditCard,
   ExternalLink,
   GraduationCap,
-  Lock,
   ShieldCheck,
   Smartphone,
-  Users,
 } from "lucide-react";
 import { getAppEnvironment } from "../../../core/configuration/env";
 import { listActivePublicInstitutions } from "../../institutions/services/institutionWebsiteService";
@@ -33,6 +31,17 @@ import {
 import { ErrorState, SuccessBanner } from "../../../shared/components/PageStates";
 import { submitInstitutionOnboardingApplication } from "../services/platformService";
 
+const RESERVED_INSTITUTION_SLUGS = new Set([
+  "admin-login",
+  "app",
+  "apply",
+  "i",
+  "login",
+  "platform",
+  "student-login",
+  "super-admin",
+]);
+
 const onboardingSchema = z.object({
   institution_name: z.string().min(4, "Enter full institution name"),
   proposed_code: z
@@ -44,7 +53,8 @@ const onboardingSchema = z.object({
     .string()
     .min(3, "Min 3 characters")
     .max(48)
-    .regex(/^[a-z0-9-]+$/, "Lowercase letters, numbers, and hyphens only"),
+    .regex(/^[a-z0-9-]+$/, "Lowercase letters, numbers, and hyphens only")
+    .refine((slug) => !RESERVED_INSTITUTION_SLUGS.has(slug), "This slug is reserved by EduCore"),
   education_model: z.enum(["tvet", "university", "secondary", "primary"]),
   tvet_registration_no: z.string().optional(),
   county: z.string().min(2, "County is required"),
@@ -148,23 +158,12 @@ export function LandingPage() {
             <a href="#capabilities" className="hover:text-blue-800 dark:hover:text-blue-400">Capabilities</a>
             <a href="#plans" className="hover:text-blue-800 dark:hover:text-blue-400">Plans</a>
             <a href="#register" className="hover:text-blue-800 dark:hover:text-blue-400">Register Institution</a>
-            <Link to="/apply/nairobi-tti" className="hover:text-blue-800 dark:hover:text-blue-400">Student Admissions</Link>
           </nav>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Link to="/student-login">
-              <Button variant="outline" size="sm">
-                <Users className="h-3.5 w-3.5" /> Student Login
-              </Button>
-            </Link>
-            <Link to="/admin-login">
-              <Button size="sm">Admin Login</Button>
-            </Link>
-            <Link to="/super-admin">
-              <Button variant="ghost" size="sm">
-                <Lock className="h-3.5 w-3.5" /> Super Admin
-              </Button>
-            </Link>
+          <div className="flex items-center gap-2">
+            <a href="#register">
+              <Button size="sm">Register Institution</Button>
+            </a>
           </div>
         </div>
       </header>
@@ -190,11 +189,6 @@ export function LandingPage() {
                   Register Your Institution
                 </Button>
               </a>
-              <Link to="/login">
-                <Button size="lg" variant="outline" className="border-slate-600 bg-transparent text-white hover:bg-slate-800">
-                  Institution Portal Sign In
-                </Button>
-              </Link>
             </div>
           </div>
 
@@ -322,12 +316,6 @@ export function LandingPage() {
                   <Link to={`/i/${inst.slug}`}>
                     <Button size="sm" variant="outline"><ExternalLink className="h-3 w-3" /> School Website</Button>
                   </Link>
-                  <Link to={`/i/${inst.slug}/student-login`}>
-                    <Button size="sm" variant="ghost">Student Portal</Button>
-                  </Link>
-                  <Link to={`/i/${inst.slug}/admin-login`}>
-                    <Button size="sm" variant="ghost">Admin Login</Button>
-                  </Link>
                 </CardContent>
               </Card>
             ))}
@@ -447,10 +435,7 @@ export function LandingPage() {
       </section>
 
       <footer className="border-t border-slate-200 bg-white py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-        EduCore Institution Management System • Built for Kenyan TVET &amp; Multi-Tier Education •{" "}
-        <Link to="/super-admin" className="font-medium text-blue-700 hover:underline dark:text-blue-400">
-          Platform Super Admin Portal
-        </Link>
+        EduCore Institution Management System • Built for Kenyan TVET &amp; Multi-Tier Education
       </footer>
     </div>
   );

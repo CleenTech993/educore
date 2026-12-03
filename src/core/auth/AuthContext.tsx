@@ -11,6 +11,14 @@ interface AuthContextValue {
   error: string | null;
   isConfigured: boolean;
   signIn: (email: string, password: string) => Promise<UserSessionContext | null>;
+  signInStudent: (slug: string, admissionNumber: string, password: string) => Promise<UserSessionContext | null>;
+  signUpStudent: (
+    slug: string,
+    admissionNumber: string,
+    email: string,
+    password: string,
+    fullName: string
+  ) => Promise<{ needsEmailConfirmation: boolean }>;
   signUp: (email: string, password: string, fullName: string) => Promise<{ needsEmailConfirmation: boolean }>;
   signOut: () => Promise<void>;
   switchInstitution: (tenantId: string) => Promise<void>;
@@ -219,6 +227,87 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return verifiedSession;
   };
 
+  const activateStudentAccount = async (slug: string, admissionNumber: string) => {
+    const client = tryGetSupabaseClient();
+    if (!client) throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
+    const { error: activationError } = await client.rpc("activate_student_account", {
+      p_slug: slug,
+      p_admission_number: admissionNumber,
+    });
+    if (activationError) throw activationError;
+    const verifiedSession = await loadSupabaseSession();
+    if (!verifiedSession) {
+      throw new Error(
+        sessionLoadErrorRef.current ??
+          "Unable to verify this account's student access. Contact your institution."
+      );
+    }
+    return verifiedSession;
+  };
+
+  const signInStudent = async (slug: string, admissionNumber: string, password: string) => {
+    const client = tryGetSupabaseClient();
+    if (!client) throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
+
+    const { data, error: loginError } = await client.functions.invoke("student-login", {
+      body: { slug, admission_number: admissionNumber, password },
+    });
+    if (loginError) {
+      const errorContext =
+        typeof loginError === "object" && loginError !== null && "context" in loginError
+          ? loginError.context
+          : null;
+      if (errorContext instanceof Response && errorContext.status >= 500) {
+        throw new Error("Student sign-in is temporarily unavailable. Please try again later.");
+      }
+      throw new Error("Admission number or password is incorrect, or the student account has not been activated.");
+    }
+
+    const tokens = data?.session as { access_token?: string; refresh_token?: string } | undefined;
+    if (!tokens?.access_token || !tokens.refresh_token) {
+      throw new Error("Student sign-in could not be completed. Please try again or contact your institution.");
+    }
+
+    const { error: sessionError } = await client.auth.setSession({
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+    });
+    if (sessionError) throw sessionError;
+
+    try {
+      return await activateStudentAccount(slug, admissionNumber);
+    } catch (activationError) {
+      await client.auth.signOut();
+      throw activationError;
+    }
+  };
+
+  const signUpStudent = async (
+    slug: string,
+    admissionNumber: string,
+    email: string,
+    password: string,
+    fullName: string
+  ) => {
+    const client = tryGetSupabaseClient();
+    if (!client) throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
+    const { data, error: signUpError } = await client.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: fullName } },
+    });
+    if (signUpError) throw signUpError;
+    if (!data.session) return { needsEmailConfirmation: true };
+
+    try {
+      await activateStudentAccount(slug, admissionNumber);
+    } catch (activationError) {
+      await client.auth.signOut();
+      throw activationError;
+    }
+    return { needsEmailConfirmation: false };
+  };
+
   const signUp = async (email: string, password: string, fullName: string) => {
     const client = tryGetSupabaseClient();
     if (!client) throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
@@ -262,6 +351,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         error,
         isConfigured: env.isSupabaseConfigured,
         signIn,
+        signInStudent,
+        signUpStudent,
         signUp,
         signOut,
         switchInstitution,

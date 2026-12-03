@@ -207,8 +207,8 @@ export function InstitutionSetupPage() {
             </CardTitle>
             <CardDescription>
               Public URL: <code className="font-mono">/i/{slug}</code> • Customize the content, images, theme and visible sections, then preview the public site. Student Login:{" "}
-              <code className="font-mono">/i/{slug}/student-login</code> • Admin Login:{" "}
-              <code className="font-mono">/i/{slug}/admin-login</code>
+              <code className="font-mono">/i/{slug}/student-login</code> • Staff Login:{" "}
+              <code className="font-mono">/{slug}/</code>
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

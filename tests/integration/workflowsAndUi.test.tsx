@@ -54,7 +54,7 @@ describe("Database Schema, RLS Migrations & UI Components Integration", () => {
     expect(seedSql).toContain("ochiengclinton993@gmail.com");
   });
 
-  it("renders separate Student Login and Institution Admin Login portals cleanly", () => {
+  it("renders student and staff portals without exposing a staff link on student login", () => {
     const qc = new QueryClient();
     const { unmount } = render(
       <QueryClientProvider client={qc}>
@@ -66,7 +66,7 @@ describe("Database Schema, RLS Migrations & UI Components Integration", () => {
       </QueryClientProvider>
     );
     expect(screen.getByText(/Student Portal Login/i)).toBeInTheDocument();
-    expect(screen.getByText(/Institution Admin Login/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Staff Login/i)).not.toBeInTheDocument();
     unmount();
 
     render(
@@ -83,7 +83,7 @@ describe("Database Schema, RLS Migrations & UI Components Integration", () => {
     expect(screen.getByText(/Registering a school submits an application/i)).toBeInTheDocument();
   });
 
-  it("renders LandingPage with institution registration form and Super Admin portal link", () => {
+  it("renders LandingPage registration without public portal login links", () => {
     const qc = new QueryClient();
     render(
       <QueryClientProvider client={qc}>
@@ -95,7 +95,8 @@ describe("Database Schema, RLS Migrations & UI Components Integration", () => {
     expect(screen.getByText(/Register Your Educational Institution/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Institution Official Name/i)).toBeInTheDocument();
     expect(screen.getByText(/Submit Institution Registration/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Super Admin/i).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: /Student Login|Admin Login|Super Admin/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Institution Portal Sign In/i })).not.toBeInTheDocument();
   });
 
   it("renders LoginPage honestly with configuration notice when Supabase env is unset", () => {

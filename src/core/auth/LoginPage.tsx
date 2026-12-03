@@ -21,7 +21,17 @@ function getAuthenticationErrorMessage(error: unknown): string {
 }
 
 export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortalKind }) {
-  const { session, isConfigured, isLoading, signIn, signUp, signOut, reloadSession } = useAuth();
+  const {
+    session,
+    isConfigured,
+    isLoading,
+    signIn,
+    signInStudent,
+    signUpStudent,
+    signUp,
+    signOut,
+    reloadSession,
+  } = useAuth();
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const nextPath = searchParams.get("next");
@@ -44,6 +54,7 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [admissionNumber, setAdmissionNumber] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,13 +131,21 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
       return <Navigate to={session.isPlatformSuperAdmin ? "/super-admin" : getAuthenticatedHomePath(session)} replace />;
     }
     if (resolvedKind === "student") {
-      if (activeRole === "student" || activeRole === "guardian") {
+      if (
+        (activeRole === "student" || activeRole === "guardian") &&
+        (!slug || session.activeMembership?.institution.slug === slug)
+      ) {
         return <Navigate to={activeRole === "guardian" ? "/app/guardian-portal" : "/app/student-portal"} replace />;
       }
       return <Navigate to={getAuthenticatedHomePath(session)} replace />;
     }
     if (resolvedKind === "admin") {
-      if (activeRole && activeRole !== "student" && activeRole !== "guardian") {
+      if (
+        activeRole &&
+        activeRole !== "student" &&
+        activeRole !== "guardian" &&
+        (!slug || session.activeMembership?.institution.slug === slug)
+      ) {
         return <Navigate to={activeRole === "trainer" ? "/app/trainer-portal" : "/app/dashboard"} replace />;
       }
       return <Navigate to={getAuthenticatedHomePath(session)} replace />;
@@ -144,7 +163,10 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
       setError(null);
       setNotice(null);
       if (mode === "signin") {
-        const newSession = await signIn(email, password);
+        const newSession =
+          resolvedKind === "student" && slug && !email.includes("@")
+            ? await signInStudent(slug, email.trim(), password)
+            : await signIn(email, password);
         const roleCode = newSession?.activeMembership?.roleCode;
         if (newSession?.pendingInstitutionAdminApproval && !newSession.activeMembership) {
           setNotice("Your first administrator access request is awaiting Platform Super Admin approval.");
@@ -155,24 +177,49 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
           setError("This account is not authorized for the Platform Super Admin Console.");
           return;
         }
-        if (resolvedKind === "admin" && (!roleCode || roleCode === "student" || roleCode === "guardian")) {
+        const validAdminRole = Boolean(roleCode && roleCode !== "student" && roleCode !== "guardian");
+        const wrongStaffInstitution = Boolean(
+          resolvedKind === "admin" &&
+            slug &&
+            validAdminRole &&
+            newSession?.activeMembership?.institution.slug !== slug
+        );
+        if (resolvedKind === "admin" && (!validAdminRole || wrongStaffInstitution)) {
           await signOut();
-          setError(roleCode
-            ? "Students and Guardians must sign in via the Student Login Portal (/student-login)."
+          setError(wrongStaffInstitution
+            ? "This account does not have staff access at this school."
+            : roleCode
+            ? `Students and Guardians must use the Student Login Portal (${slug ? `/i/${slug}/student-login` : "/student-login"}).`
             : "No active institution membership was found for this account.");
           return;
         }
-        if (resolvedKind === "student" && roleCode !== "student" && roleCode !== "guardian") {
+        const validStudentRole = roleCode === "student" || roleCode === "guardian";
+        const wrongStudentInstitution = Boolean(
+          resolvedKind === "student" &&
+            slug &&
+            validStudentRole &&
+            newSession?.activeMembership?.institution.slug !== slug
+        );
+        if (resolvedKind === "student" && (!validStudentRole || wrongStudentInstitution)) {
           await signOut();
-          setError(roleCode
-            ? "Staff and Administrators must sign in via the Institution Admin Login (/admin-login)."
+          setError(wrongStudentInstitution
+            ? "This account does not have student access at this school."
+            : roleCode
+            ? `Staff and Administrators must use the staff login (${slug ? `/${slug}/` : "/admin-login"}).`
             : "No active student or guardian membership was found for this account.");
           return;
         }
       } else {
-        const res = await signUp(email, password, fullName);
+        const res =
+          resolvedKind === "student" && slug
+            ? await signUpStudent(slug, admissionNumber.trim(), email, password, fullName)
+            : await signUp(email, password, fullName);
         if (res.needsEmailConfirmation) {
-          setNotice("Account created. Check your email to confirm before signing in.");
+          setNotice(
+            resolvedKind === "student"
+              ? "Account created. Confirm the email address listed in your student record, then sign in with your admission number and the password you chose."
+              : "Account created. Check your email to confirm before signing in."
+          );
           setMode("signin");
         }
       }
@@ -244,6 +291,7 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
                 {mode === "signin" ? titleText : "Create Account"}
               </CardTitle>
               <button
+                hidden={resolvedKind === "student" && !slug}
                 type="button"
                 className="text-xs font-medium text-blue-700 hover:underline dark:text-blue-400"
                 onClick={() => {
@@ -269,7 +317,7 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
                     <p className="mt-1">
                       Set <code className="font-mono">VITE_SUPABASE_URL</code> and{" "}
                       <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> and apply migrations{" "}
-                      <code className="font-mono">0001</code>–<code className="font-mono">0014</code>.
+                      <code className="font-mono">0001</code>–<code className="font-mono">0023</code>.
                     </p>
                   </div>
                 </div>
@@ -282,6 +330,19 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
                 your first sign-in, choose <span className="font-semibold">Create account</span>, use the application
                 contact email, and set a password. School access is available after the institution and first admin are
                 approved.
+              </div>
+            )}
+            {resolvedKind === "student" && slug && mode === "signin" && (
+              <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+                First time here? Create an account with the email recorded by your school, confirm it from your inbox,
+                then sign in using your admission number and your own password. Admission numbers are never used as
+                passwords.
+              </div>
+            )}
+            {resolvedKind === "student" && mode === "signup" && (
+              <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+                Your email must match the one in your student record. You will need to confirm it before your student
+                profile is linked to this account.
               </div>
             )}
 
@@ -301,13 +362,29 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
                   />
                 </div>
               )}
+              {resolvedKind === "student" && mode === "signup" && (
+                <div>
+                  <Label htmlFor="admissionNumber">Admission Number</Label>
+                  <Input
+                    id="admissionNumber"
+                    required
+                    value={admissionNumber}
+                    onChange={(e) => setAdmissionNumber(e.target.value)}
+                    placeholder="e.g. ZTTI/ICT/2026/001"
+                  />
+                </div>
+              )}
               <div>
                 <Label htmlFor="email">
-                  {resolvedKind === "student" ? "Student Email" : "Institutional Email"}
+                  {resolvedKind === "student"
+                    ? mode === "signin" && slug
+                      ? "Admission Number (or guardian email)"
+                      : "Student Email"
+                    : "Institutional Email"}
                 </Label>
                 <Input
                   id="email"
-                  type="email"
+                  type={resolvedKind === "student" && mode === "signin" && slug ? "text" : "email"}
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -315,7 +392,9 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
                     resolvedKind === "super_admin"
                       ? "ochiengclinton993@gmail.com"
                       : resolvedKind === "student"
-                      ? "student@nairobitti.ac.ke"
+                      ? mode === "signin" && slug
+                        ? "NORTH/ICT/2026/001 or guardian@email"
+                        : "student@nairobitti.ac.ke"
                       : "principal@nairobitti.ac.ke"
                   }
                 />
@@ -326,7 +405,7 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
                   id="password"
                   type="password"
                   required
-                  minLength={6}
+                  minLength={resolvedKind === "student" && mode === "signup" ? 8 : 6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -351,12 +430,12 @@ export function LoginPage({ portalKind = "general" }: { portalKind?: LoginPortal
                   Student Login Portal →
                 </Link>
               )}
-              {resolvedKind !== "admin" && (
+              {resolvedKind !== "admin" && resolvedKind !== "student" && (
                 <Link
-                  to={slug ? `/i/${slug}/admin-login` : "/admin-login"}
+                  to={slug ? `/${slug}/` : "/admin-login"}
                   className="font-medium text-blue-700 hover:underline dark:text-blue-400"
                 >
-                  Institution Admin Login →
+                  Staff Login →
                 </Link>
               )}
               <Link

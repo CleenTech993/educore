@@ -56,6 +56,7 @@ export function App() {
             <Route path="/i/:slug" element={<InstitutionWebsitePage />} />
             <Route path="/i/:slug/student-login" element={<LoginPage portalKind="student" />} />
             <Route path="/i/:slug/admin-login" element={<LoginPage portalKind="admin" />} />
+            <Route path="/:slug" element={<LoginPage portalKind="admin" />} />
             <Route path="/apply/:slug" element={<PublicAdmissionPortalPage />} />
 
             <Route

@@ -75,6 +75,10 @@ describe("public school website template", () => {
     expect(screen.queryByRole("heading", { name: "Our Programmes" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Latest Notices" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Apply Online" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Student Login" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Student Login" })).toHaveAttribute(
+      "href",
+      "/i/northstar/student-login"
+    );
+    expect(screen.queryByRole("link", { name: "Staff Login" })).not.toBeInTheDocument();
   });
 });
