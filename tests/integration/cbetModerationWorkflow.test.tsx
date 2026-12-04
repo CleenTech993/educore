@@ -137,13 +137,15 @@ describe("CBET sequential moderation", () => {
     fireEvent.change(await screen.findByRole("combobox"), {
       target: { value: "not_yet_competent" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Save evidence & outcome" }));
 
     await waitFor(() => {
       expect(recordCompetencyOutcome).toHaveBeenCalledWith({
         tenantId: "tenant-1",
         recordId: "assessment-1",
         outcome: "not_yet_competent",
-        trainerRemarks: "Assessed as not yet competent",
+        evidenceDescription: "Practical demonstration",
+        trainerRemarks: "Assessed as competent",
       });
     });
   });

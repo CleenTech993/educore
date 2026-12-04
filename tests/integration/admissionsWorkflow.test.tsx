@@ -6,7 +6,10 @@ import type { TenantMembership } from "../../src/core/tenancy/types";
 import { generateAdmissionLetterPdf } from "../../src/core/integrations/documentPdfService";
 import { AdmissionsPage } from "../../src/modules/admissions/pages/AdmissionsPage";
 import {
+  listAdmissionOffers,
   listAdmissionApplications,
+  listAdmissionSelectionRecords,
+  recordAdmissionSelection,
   submitAdmissionApplicationForApproval,
   updateApplicationWorkflowStatus,
   type AdmissionApplicationRow,
@@ -25,7 +28,10 @@ vi.mock("../../src/core/integrations/documentPdfService", () => ({
 }));
 
 vi.mock("../../src/modules/admissions/services/admissionsService", () => ({
+  listAdmissionOffers: vi.fn(),
   listAdmissionApplications: vi.fn(),
+  listAdmissionSelectionRecords: vi.fn(),
+  recordAdmissionSelection: vi.fn(),
   submitOnlineApplication: vi.fn(),
   submitAdmissionApplicationForApproval: vi.fn(),
   updateApplicationWorkflowStatus: vi.fn(),
@@ -138,8 +144,11 @@ describe("admissions sequential approvals", () => {
       reloadSession: vi.fn(),
     });
     vi.mocked(listAdmissionApplications).mockResolvedValue([application]);
+    vi.mocked(listAdmissionOffers).mockResolvedValue([]);
+    vi.mocked(listAdmissionSelectionRecords).mockResolvedValue([]);
     vi.mocked(listIntakes).mockResolvedValue([]);
     vi.mocked(listProgrammes).mockResolvedValue([]);
+    vi.mocked(recordAdmissionSelection).mockResolvedValue("selection-1");
     vi.mocked(submitAdmissionApplicationForApproval).mockResolvedValue("workflow-request-1");
     vi.mocked(updateApplicationWorkflowStatus).mockResolvedValue();
   });
@@ -157,6 +166,30 @@ describe("admissions sequential approvals", () => {
       expect(submitAdmissionApplicationForApproval).toHaveBeenCalledWith("tenant-1", "application-1");
     });
     expect(await screen.findByText("Application submitted for sequential admission approval.")).toBeInTheDocument();
+  });
+
+  it("records selection rationale and committee declarations", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Selection" }));
+    fireEvent.change(screen.getByLabelText("Committee members (one per line)"), {
+      target: { value: "Registrar\nDepartment Head" },
+    });
+    fireEvent.change(screen.getByLabelText("Rationale"), {
+      target: { value: "Meets the programme entry requirements." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Record selection" }));
+
+    await waitFor(() => {
+      expect(recordAdmissionSelection).toHaveBeenCalledWith(expect.objectContaining({
+        tenantId: "tenant-1",
+        applicationId: "application-1",
+        programmeId: "programme-1",
+        recommendation: "offer",
+        rationale: "Meets the programme entry requirements.",
+        committeeMembers: ["Registrar", "Department Head"],
+      }));
+    });
+    expect(await screen.findByText(/selection recommendation recorded/)).toBeInTheDocument();
   });
 
   it("shows the current approval step without exposing direct decision actions", async () => {

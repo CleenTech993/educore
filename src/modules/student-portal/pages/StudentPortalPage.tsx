@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Award, CheckSquare, CreditCard, FileDown, Smartphone } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Award, CheckSquare, ClipboardList, CreditCard, FileDown, Smartphone } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
 import { generateFeeReceiptPdf, openPdfDocumentInNewTab } from "../../../core/integrations/documentPdfService";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
@@ -9,17 +9,23 @@ import { EmptyState, ErrorState, LoadingState, SuccessBanner } from "../../../sh
 import { formatKes } from "../../../shared/utilities/cn";
 import { initiateMpesaStkPush } from "../../finance/services/financeService";
 import type { MpesaPaymentMethod } from "../../institutions/services/mpesaConfigService";
-import { fetchStudentPortalBundle } from "../services/studentPortalService";
+import { fetchStudentPortalBundle, submitStudentAssignment } from "../services/studentPortalService";
+import { createStudentLifecycleRequest, type StudentLifecycleRequestType } from "../../students/services/studentsService";
 
 export function StudentPortalPage() {
   const { session } = useAuth();
   const membership = session?.activeMembership;
   const tenantId = membership?.tenantId ?? "";
+  const queryClient = useQueryClient();
   const [phone, setPhone] = useState("");
   const [amount, setAmount] = useState("5000");
   const [paymentMethod, setPaymentMethod] = useState<MpesaPaymentMethod>("paybill");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [assignmentDrafts, setAssignmentDrafts] = useState<Record<string, string>>({});
+  const [lifecycleType, setLifecycleType] = useState<StudentLifecycleRequestType>("course_change");
+  const [lifecycleTargetId, setLifecycleTargetId] = useState("");
+  const [lifecycleReason, setLifecycleReason] = useState("");
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["student-portal", tenantId, session?.userId],
@@ -42,6 +48,40 @@ export function StudentPortalPage() {
       setFeedback(res.message);
     },
     onError: (e) => setErrMsg(e instanceof Error ? e.message : "Payment initiation failed"),
+  });
+  const assignmentMutation = useMutation({
+    mutationFn: ({ assignmentId }: { assignmentId: string }) =>
+      submitStudentAssignment({
+        tenantId,
+        assignmentId,
+        submissionText: assignmentDrafts[assignmentId] ?? "",
+      }),
+    onSuccess: () => {
+      setErrMsg(null);
+      setFeedback("Assignment submitted successfully.");
+      void queryClient.invalidateQueries({ queryKey: ["student-portal", tenantId, session?.userId] });
+    },
+    onError: (submissionError) =>
+      setErrMsg(submissionError instanceof Error ? submissionError.message : "Assignment submission failed."),
+  });
+  const lifecycleMutation = useMutation({
+    mutationFn: () => createStudentLifecycleRequest({
+      tenantId,
+      studentId: data!.student!.id,
+      requestType: lifecycleType,
+      targetProgrammeId: lifecycleType === "course_change" ? lifecycleTargetId : null,
+      targetCampusId: lifecycleType === "campus_transfer" ? lifecycleTargetId : null,
+      reason: lifecycleReason,
+    }),
+    onSuccess: () => {
+      setErrMsg(null);
+      setLifecycleTargetId("");
+      setLifecycleReason("");
+      setFeedback("Your lifecycle request was submitted for review.");
+      void queryClient.invalidateQueries({ queryKey: ["student-portal", tenantId, session?.userId] });
+    },
+    onError: (requestError) =>
+      setErrMsg(requestError instanceof Error ? requestError.message : "Lifecycle request submission failed."),
   });
 
   if (isLoading) return <LoadingState message="Loading your student portal..." />;
@@ -78,6 +118,86 @@ export function StudentPortalPage() {
             <KpiCard title="Attendance" value={`${data.attendanceRatePct}%`} subtitle="Minimum required: 75%" icon={<CheckSquare className="h-4 w-4" />} />
             <KpiCard title="Published Results" value={data.publishedResults.length} subtitle="Verified units" />
           </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Programme and student status requests</CardTitle>
+              <CardDescription>Submit programme changes, campus transfers, deferments, resumptions or withdrawals for official review.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {data.lifecycleRequests.filter((request) => request.status === "pending" || request.status === "hod_reviewed").length > 0 ? (
+                <p className="text-sm text-amber-700">You already have an unresolved lifecycle request. It must be decided before another request can be submitted.</p>
+              ) : (
+                <>
+                  <div>
+                    <Label>Request type</Label>
+                    <Select
+                      value={lifecycleType}
+                      onChange={(event) => {
+                        setLifecycleType(event.target.value as StudentLifecycleRequestType);
+                        setLifecycleTargetId("");
+                      }}
+                    >
+                      <option value="course_change">Change programme/course</option>
+                      <option value="campus_transfer">Transfer campus</option>
+                      <option value="deferment">Defer studies</option>
+                      <option value="resumption">Resume studies</option>
+                      <option value="withdrawal">Withdraw</option>
+                    </Select>
+                  </div>
+                  {(lifecycleType === "course_change" || lifecycleType === "campus_transfer") && (
+                    <div>
+                      <Label>{lifecycleType === "course_change" ? "New programme" : "New campus"}</Label>
+                      <Select value={lifecycleTargetId} onChange={(event) => setLifecycleTargetId(event.target.value)}>
+                        <option value="">Select {lifecycleType === "course_change" ? "programme" : "campus"}</option>
+                        {data.lifecycleOptions
+                          .filter((option) => option.option_type === (lifecycleType === "course_change" ? "programme" : "campus"))
+                          .map((option) => (
+                            <option key={option.id} value={option.id}>{option.code} - {option.name}</option>
+                          ))}
+                      </Select>
+                    </div>
+                  )}
+                  <div>
+                    <Label htmlFor="lifecycle-request-reason">Reason</Label>
+                    <textarea
+                      id="lifecycle-request-reason"
+                      maxLength={1000}
+                      rows={3}
+                      className="flex w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      value={lifecycleReason}
+                      onChange={(event) => setLifecycleReason(event.target.value)}
+                      placeholder="Explain the reason for this request"
+                    />
+                  </div>
+                  <Button
+                    disabled={
+                      lifecycleMutation.isPending
+                      || lifecycleReason.trim().length < 10
+                      || ((lifecycleType === "course_change" || lifecycleType === "campus_transfer") && !lifecycleTargetId)
+                    }
+                    onClick={() => lifecycleMutation.mutate()}
+                  >
+                    Submit request
+                  </Button>
+                </>
+              )}
+              {data.lifecycleRequests.length > 0 && (
+                <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                  {data.lifecycleRequests.slice(0, 5).map((request) => (
+                    <div key={request.id} className="flex flex-wrap items-start justify-between gap-2 rounded border border-slate-200 p-2 text-xs dark:border-slate-800">
+                      <div>
+                        <p className="font-medium">{request.request_type.replace(/_/g, " ")}</p>
+                        <p className="text-slate-500">{request.reason}</p>
+                        {request.decision_notes && <p className="mt-1 text-slate-600 dark:text-slate-300">Decision: {request.decision_notes}</p>}
+                      </div>
+                      <Badge tone={request.status === "approved" ? "success" : request.status === "rejected" ? "danger" : "warning"}>{request.status}</Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
@@ -182,6 +302,88 @@ export function StudentPortalPage() {
               </CardContent>
             </Card>
           </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Learning materials</CardTitle>
+              <CardDescription>Resources published for your currently registered units.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {data.learningMaterials.filter((material) => material.external_url || material.download_url).length === 0 ? (
+                <p className="text-sm text-slate-500">No linked learning materials are available.</p>
+              ) : (
+                data.learningMaterials.filter((material) => material.external_url || material.download_url).map((material) => (
+                  <div key={material.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 p-3 dark:border-slate-800">
+                    <div>
+                      <p className="font-medium">{material.title}</p>
+                      <p className="text-xs text-slate-500">{material.material_type.replace(/_/g, " ")} · Published {new Date(material.created_at).toLocaleDateString()}</p>
+                    </div>
+                    <a
+                      className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                      href={material.external_url ?? material.download_url ?? undefined}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open resource
+                    </a>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><ClipboardList className="h-4 w-4" /> Learning assignments</CardTitle>
+              <CardDescription>Assignments for your registered units, submission status, marks and trainer feedback.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {data.assignments.length === 0 ? (
+                <p className="text-sm text-slate-500">No assignments are available for your registered units.</p>
+              ) : (
+                data.assignments.map((assignment) => {
+                  const submission = data.assignmentSubmissions.find((item) => item.assignment_id === assignment.id);
+                  const isPastDue = new Date(assignment.due_at).getTime() < Date.now();
+                  const alreadyGraded = submission?.score !== null && submission?.score !== undefined;
+                  return (
+                    <div key={assignment.id} className="rounded border border-slate-200 p-3 dark:border-slate-800">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-semibold">{assignment.title}</h3>
+                          <p className="mt-1 whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-300">{assignment.instructions}</p>
+                          <p className="mt-1 text-xs text-slate-500">Due {new Date(assignment.due_at).toLocaleString()} · Max score {assignment.max_score}</p>
+                        </div>
+                        {submission && <Badge tone={alreadyGraded ? "success" : "info"}>{alreadyGraded ? `${submission.score}/${assignment.max_score}` : "Submitted"}</Badge>}
+                      </div>
+                      {submission?.feedback && <p className="mt-2 text-xs text-slate-600">Trainer feedback: {submission.feedback}</p>}
+                      {!alreadyGraded && !isPastDue && (
+                        <div className="mt-3 space-y-2">
+                          <Label htmlFor={`assignment-${assignment.id}`}>Your submission</Label>
+                          <textarea
+                            id={`assignment-${assignment.id}`}
+                            maxLength={20000}
+                            rows={4}
+                            className="flex w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                            value={assignmentDrafts[assignment.id] ?? submission?.submission_text ?? ""}
+                            onChange={(event) => setAssignmentDrafts((current) => ({ ...current, [assignment.id]: event.target.value }))}
+                            placeholder="Enter your response or work summary"
+                          />
+                          <Button
+                            size="sm"
+                            disabled={assignmentMutation.isPending || !(assignmentDrafts[assignment.id] ?? submission?.submission_text ?? "").trim()}
+                            onClick={() => assignmentMutation.mutate({ assignmentId: assignment.id })}
+                          >
+                            {submission ? "Resubmit assignment" : "Submit assignment"}
+                          </Button>
+                        </div>
+                      )}
+                      {isPastDue && !submission && <p className="mt-2 text-xs text-amber-700">Submission deadline has passed.</p>}
+                    </div>
+                  );
+                })
+              )}
+            </CardContent>
+          </Card>
         </div>
       )}
     </ModuleGate>

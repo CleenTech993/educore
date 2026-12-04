@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Award, CheckCircle2, ClipboardList, ShieldCheck } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
 import { ModuleGate } from "../../../shared/components/ModuleGate";
-import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, KpiCard, Select } from "../../../shared/components/ui";
+import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, KpiCard, Select } from "../../../shared/components/ui";
 import { DataTable, type ColumnDef } from "../../../shared/components/DataTable";
 import { LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
 import { listStudents } from "../../students/services/studentsService";
@@ -30,6 +30,11 @@ export function CbetPage() {
   const tenantId = session?.activeTenantId ?? "";
   const queryClient = useQueryClient();
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [assessmentDrafts, setAssessmentDrafts] = useState<Record<string, {
+    outcome: CbetOutcome;
+    evidence: string;
+    remarks: string;
+  }>>({});
 
   const standardsQuery = useQuery({ queryKey: ["cbet-standards", tenantId], queryFn: () => listOccupationalStandards(tenantId), enabled: Boolean(tenantId) });
   const uocQuery = useQuery({ queryKey: ["cbet-uoc", tenantId], queryFn: () => listUnitsOfCompetency(tenantId), enabled: Boolean(tenantId) });
@@ -37,15 +42,26 @@ export function CbetPage() {
   const studentsQuery = useQuery({ queryKey: ["students", tenantId], queryFn: () => listStudents(tenantId), enabled: Boolean(tenantId) });
 
   const assessMutation = useMutation({
-    mutationFn: ({ id, outcome }: { id: string; outcome: CbetOutcome }) =>
+    mutationFn: ({ id, outcome, evidence, remarks }: {
+      id: string;
+      outcome: CbetOutcome;
+      evidence: string;
+      remarks: string;
+    }) =>
       recordCompetencyOutcome({
         tenantId,
         recordId: id,
         outcome,
-        trainerRemarks: `Assessed as ${outcome.replace(/_/g, " ")}`,
+        evidenceDescription: evidence,
+        trainerRemarks: remarks,
       }),
-    onSuccess: () => {
+    onSuccess: (_result, variables) => {
       setFeedback("Competency assessment outcome updated.");
+      setAssessmentDrafts((current) => {
+        const next = { ...current };
+        delete next[variables.id];
+        return next;
+      });
       void queryClient.invalidateQueries({ queryKey: ["cbet-assessments", tenantId] });
     },
   });
@@ -92,21 +108,79 @@ export function CbetPage() {
     },
     {
       key: "actions",
-      header: "Evaluate / Moderate",
+      header: "Evidence / Evaluate",
       render: (r) => (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex min-w-56 flex-col gap-1.5">
           {can("cbet.assess") && (
             <Select
-              className="h-7 w-40 text-xs"
-              value={r.outcome}
+              aria-label={`CBET outcome for ${r.id}`}
+              className="h-8 text-xs"
+              value={assessmentDrafts[r.id]?.outcome ?? r.outcome}
               disabled={assessMutation.isPending || r.workflow_request_status === "pending"}
-              onChange={(e) => assessMutation.mutate({ id: r.id, outcome: e.target.value as CbetOutcome })}
+              onChange={(e) => setAssessmentDrafts((current) => ({
+                ...current,
+                [r.id]: {
+                  outcome: e.target.value as CbetOutcome,
+                  evidence: current[r.id]?.evidence ?? r.evidence_description ?? "",
+                  remarks: current[r.id]?.remarks ?? r.trainer_remarks ?? "",
+                },
+              }))}
             >
               <option value="not_assessed">Not Assessed</option>
               <option value="in_progress">In Progress</option>
               <option value="not_yet_competent">Not Yet Competent</option>
               <option value="competent">Competent</option>
             </Select>
+          )}
+          {can("cbet.assess") && (
+            <>
+              <Input
+                aria-label={`Evidence description for ${r.id}`}
+                value={assessmentDrafts[r.id]?.evidence ?? r.evidence_description ?? ""}
+                disabled={assessMutation.isPending || r.workflow_request_status === "pending"}
+                onChange={(event) => setAssessmentDrafts((current) => ({
+                  ...current,
+                  [r.id]: {
+                    outcome: current[r.id]?.outcome ?? r.outcome,
+                    evidence: event.target.value,
+                    remarks: current[r.id]?.remarks ?? r.trainer_remarks ?? "",
+                  },
+                }))}
+                placeholder="Evidence / observation"
+              />
+              <Input
+                aria-label={`Trainer remarks for ${r.id}`}
+                value={assessmentDrafts[r.id]?.remarks ?? r.trainer_remarks ?? ""}
+                disabled={assessMutation.isPending || r.workflow_request_status === "pending"}
+                onChange={(event) => setAssessmentDrafts((current) => ({
+                  ...current,
+                  [r.id]: {
+                    outcome: current[r.id]?.outcome ?? r.outcome,
+                    evidence: current[r.id]?.evidence ?? r.evidence_description ?? "",
+                    remarks: event.target.value,
+                  },
+                }))}
+                placeholder="Trainer remarks"
+              />
+              <Button
+                size="sm"
+                disabled={
+                  assessMutation.isPending
+                  || r.workflow_request_status === "pending"
+                  || (["competent", "not_yet_competent"].includes(assessmentDrafts[r.id]?.outcome ?? r.outcome)
+                    && (assessmentDrafts[r.id]?.evidence ?? r.evidence_description ?? "").trim().length < 3)
+                  || (assessmentDrafts[r.id]?.remarks ?? r.trainer_remarks ?? "").trim().length < 3
+                }
+                onClick={() => assessMutation.mutate({
+                  id: r.id,
+                  outcome: assessmentDrafts[r.id]?.outcome ?? r.outcome,
+                  evidence: assessmentDrafts[r.id]?.evidence ?? r.evidence_description ?? "",
+                  remarks: assessmentDrafts[r.id]?.remarks ?? r.trainer_remarks ?? "",
+                })}
+              >
+                Save evidence & outcome
+              </Button>
+            </>
           )}
           {can("cbet.assess") &&
             r.outcome === "competent" &&

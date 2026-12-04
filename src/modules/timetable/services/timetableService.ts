@@ -15,6 +15,7 @@ export interface TimetableSlotRow {
   session_type: "theory" | "practical" | "workshop" | "tutorial";
   is_published: boolean;
   conflict_override_reason: string | null;
+  revision_number: number;
 }
 
 export interface ConflictDetectionResult {
@@ -25,9 +26,31 @@ export interface ConflictDetectionResult {
   }>;
 }
 
+export interface TimetableTrainerRow {
+  staff_id: string;
+  user_id: string;
+  staff_number: string;
+  first_name: string;
+  last_name: string;
+  department_id: string | null;
+}
+
+export interface TrainerUnitAllocationRow {
+  id: string;
+  tenant_id: string;
+  academic_term_id: string;
+  staff_id: string;
+  trainer_user_id: string;
+  cohort_id: string;
+  unit_id: string;
+  weekly_hours: number;
+  trainer_name: string;
+  staff_number: string;
+}
+
 export function detectSlotConflictsLocally(
   existingSlots: TimetableSlotRow[],
-  candidate: Omit<TimetableSlotRow, "id" | "is_published" | "conflict_override_reason">
+  candidate: Omit<TimetableSlotRow, "id" | "is_published" | "conflict_override_reason" | "revision_number">
 ): ConflictDetectionResult {
   const conflicts: ConflictDetectionResult["conflicts"] = [];
   for (const s of existingSlots) {
@@ -39,9 +62,11 @@ export function detectSlotConflictsLocally(
 
     if (s.facility_id === candidate.facility_id) {
       conflicts.push({ slotId: s.id, conflictType: "facility_conflict" });
-    } else if (s.trainer_staff_id === candidate.trainer_staff_id) {
+    }
+    if (s.trainer_staff_id === candidate.trainer_staff_id) {
       conflicts.push({ slotId: s.id, conflictType: "trainer_conflict" });
-    } else if (s.cohort_id === candidate.cohort_id) {
+    }
+    if (s.cohort_id === candidate.cohort_id) {
       conflicts.push({ slotId: s.id, conflictType: "cohort_conflict" });
     }
   }
@@ -51,8 +76,52 @@ export function detectSlotConflictsLocally(
 export const listTimetableSlots = (tenantId: string) =>
   fetchTenantRows<TimetableSlotRow>(tenantId, "timetable_slots", "*", { column: "day_of_week", ascending: true });
 
+export async function listTimetableTrainers(tenantId: string): Promise<TimetableTrainerRow[]> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("list_timetable_trainers", {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as TimetableTrainerRow[];
+}
+
+export async function listTrainerUnitAllocations(tenantId: string): Promise<TrainerUnitAllocationRow[]> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("list_trainer_unit_allocations", {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as TrainerUnitAllocationRow[];
+}
+
+export async function saveTrainerUnitAllocation(params: {
+  tenantId: string;
+  academicTermId: string;
+  staffId: string;
+  cohortId: string;
+  unitId: string;
+  weeklyHours: number;
+  reason: string;
+}): Promise<string> {
+  assertTenantContext(params.tenantId);
+  const { data, error } = await getSupabaseClient().rpc("save_trainer_unit_allocation", {
+    p_tenant_id: params.tenantId,
+    p_academic_term_id: params.academicTermId,
+    p_staff_id: params.staffId,
+    p_cohort_id: params.cohortId,
+    p_unit_id: params.unitId,
+    p_weekly_hours: params.weeklyHours,
+    p_reason: params.reason,
+  });
+  if (error) throw new Error(error.message);
+  if (typeof data !== "string") throw new Error("Trainer allocation returned no allocation identifier.");
+  return data;
+}
+
 export async function scheduleTimetableSlot(params: {
   tenantId: string;
+  slotId?: string;
+  expectedRevision?: number;
   academicTermId: string;
   cohortId: string;
   unitId: string;
@@ -62,48 +131,36 @@ export async function scheduleTimetableSlot(params: {
   startTime: string;
   endTime: string;
   sessionType: TimetableSlotRow["session_type"];
+  isPublished?: boolean;
   overrideReason?: string;
-  actorUserId: string;
 }): Promise<TimetableSlotRow> {
   assertTenantContext(params.tenantId);
   const client = getSupabaseClient();
-
-  const { data: check, error: checkErr } = await client.rpc("check_timetable_conflicts", {
+  const { data: slotId, error: saveError } = await client.rpc("save_timetable_slot", {
     p_tenant_id: params.tenantId,
+    p_slot_id: params.slotId ?? null,
+    p_expected_revision: params.expectedRevision ?? null,
     p_academic_term_id: params.academicTermId,
     p_cohort_id: params.cohortId,
+    p_unit_id: params.unitId,
     p_trainer_staff_id: params.trainerStaffId,
     p_facility_id: params.facilityId,
     p_day_of_week: params.dayOfWeek,
     p_start_time: params.startTime,
     p_end_time: params.endTime,
+    p_session_type: params.sessionType,
+    p_is_published: params.isPublished ?? true,
+    p_override_reason: params.overrideReason ?? null,
   });
-
-  if (checkErr) throw new Error(checkErr.message);
-  if (check?.has_conflict && !params.overrideReason?.trim()) {
-    throw new Error("Timetable conflict detected (room, trainer, or cohort). Provide an authorized override reason to proceed.");
-  }
+  if (saveError) throw new Error(saveError.message);
+  if (typeof slotId !== "string") throw new Error("Timetable save returned no slot identifier.");
 
   const { data, error } = await client
     .from("timetable_slots")
-    .insert({
-      tenant_id: params.tenantId,
-      academic_term_id: params.academicTermId,
-      cohort_id: params.cohortId,
-      unit_id: params.unitId,
-      trainer_staff_id: params.trainerStaffId,
-      facility_id: params.facilityId,
-      day_of_week: params.dayOfWeek,
-      start_time: params.startTime,
-      end_time: params.endTime,
-      session_type: params.sessionType,
-      conflict_override_reason: params.overrideReason ?? null,
-      override_approved_by: params.overrideReason ? params.actorUserId : null,
-      is_published: true,
-    })
-    .select()
+    .select("*")
+    .eq("tenant_id", params.tenantId)
+    .eq("id", slotId)
     .single();
-
   if (error) throw new Error(error.message);
   return data as TimetableSlotRow;
 }

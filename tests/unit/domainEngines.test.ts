@@ -153,6 +153,7 @@ describe("EduCore Domain Engines (CBET, Exams, Finance, HR, Timetable, Graduatio
         session_type: "practical" as const,
         is_published: true,
         conflict_override_reason: null,
+        revision_number: 1,
       },
     ];
 

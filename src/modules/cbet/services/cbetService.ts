@@ -91,13 +91,15 @@ export async function recordCompetencyOutcome(params: {
   tenantId: string;
   recordId: string;
   outcome: CbetOutcome;
+  evidenceDescription: string;
   trainerRemarks: string;
 }): Promise<void> {
   assertTenantContext(params.tenantId);
-  const { error } = await getSupabaseClient().rpc("record_cbet_competency_outcome", {
+  const { error } = await getSupabaseClient().rpc("record_cbet_outcome_with_evidence", {
     p_tenant_id: params.tenantId,
     p_record_id: params.recordId,
     p_outcome: params.outcome,
+    p_evidence_description: params.evidenceDescription.trim(),
     p_trainer_remarks: params.trainerRemarks.trim(),
   });
   if (error) throw new Error(error.message);

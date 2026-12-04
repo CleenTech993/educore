@@ -5,12 +5,20 @@ import { useAuth } from "../../src/core/auth/AuthContext";
 import type { TenantMembership } from "../../src/core/tenancy/types";
 import { ExaminationsPage } from "../../src/modules/examinations/pages/ExaminationsPage";
 import {
+  createExamSession,
+  createExamTimetableSlot,
+  listExamFacilities,
+  listExamInvigilators,
   listExamResults,
+  listExamRegistrations,
   listExamSessions,
+  listExamTimetable,
+  registerExamCandidates,
   submitExamResultForApproval,
   type ExamResultRow,
+  type ExamSessionRow,
 } from "../../src/modules/examinations/services/examinationsService";
-import { listUnits } from "../../src/modules/academics/services/academicsService";
+import { listAcademicTerms, listUnits } from "../../src/modules/academics/services/academicsService";
 import { listStudents } from "../../src/modules/students/services/studentsService";
 
 vi.mock("../../src/core/auth/AuthContext", () => ({
@@ -18,12 +26,21 @@ vi.mock("../../src/core/auth/AuthContext", () => ({
 }));
 
 vi.mock("../../src/modules/examinations/services/examinationsService", () => ({
+  createExamSession: vi.fn(),
+  createExamTimetableSlot: vi.fn(),
+  listExamFacilities: vi.fn(),
+  listExamInvigilators: vi.fn(),
   listExamResults: vi.fn(),
+  listExamRegistrations: vi.fn(),
   listExamSessions: vi.fn(),
+  listExamTimetable: vi.fn(),
+  registerExamCandidates: vi.fn(),
   submitExamResultForApproval: vi.fn(),
+  updateExamScores: vi.fn(),
 }));
 
 vi.mock("../../src/modules/academics/services/academicsService", () => ({
+  listAcademicTerms: vi.fn(),
   listUnits: vi.fn(),
 }));
 
@@ -74,6 +91,17 @@ const result: ExamResultRow = {
   current_step_name: null,
 };
 
+const examSession: ExamSessionRow = {
+  id: "session-1",
+  tenant_id: "tenant-1",
+  academic_term_id: "term-1",
+  code: "EXAM-2027",
+  name: "2027 End Term Examination",
+  start_date: "2027-06-01",
+  end_date: "2027-06-10",
+  status: "registration_open",
+};
+
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -113,7 +141,216 @@ describe("examination result sequential approvals", () => {
     vi.mocked(listExamSessions).mockResolvedValue([]);
     vi.mocked(listStudents).mockResolvedValue([]);
     vi.mocked(listUnits).mockResolvedValue([]);
+    vi.mocked(listAcademicTerms).mockResolvedValue([{
+      id: "term-1",
+      tenant_id: "tenant-1",
+      academic_year_id: "year-1",
+      code: "T1",
+      name: "Term 1",
+      term_type: "term",
+      sequence_number: 1,
+      start_date: "2027-01-01",
+      end_date: "2027-12-31",
+      is_current: true,
+      registration_open: true,
+    }]);
+    vi.mocked(listExamRegistrations).mockResolvedValue([]);
+    vi.mocked(createExamSession).mockResolvedValue("session-1");
+    vi.mocked(createExamTimetableSlot).mockResolvedValue("slot-1");
+    vi.mocked(listExamFacilities).mockResolvedValue([]);
+    vi.mocked(listExamInvigilators).mockResolvedValue([]);
+    vi.mocked(listExamTimetable).mockResolvedValue([]);
+    vi.mocked(registerExamCandidates).mockResolvedValue(2);
     vi.mocked(submitExamResultForApproval).mockResolvedValue("workflow-request-1");
+  });
+
+  it("creates an exam session within the selected academic term", async () => {
+    const examOfficer = {
+      ...membership,
+      permissions: ["exams.results.read", "academics.configure"],
+    };
+    vi.mocked(useAuth).mockReturnValue({
+      session: {
+        userId: "user-1",
+        email: "exam.officer@school.example",
+        fullName: "Exam Officer",
+        isPlatformSuperAdmin: false,
+        memberships: [examOfficer],
+        activeTenantId: "tenant-1",
+        activeMembership: examOfficer,
+      },
+      isLoading: false,
+      error: null,
+      isConfigured: true,
+      signIn: vi.fn(),
+      signInStudent: vi.fn(),
+      signUpStudent: vi.fn(),
+      signUp: vi.fn(),
+      signOut: vi.fn(),
+      switchInstitution: vi.fn(),
+      can: (permission) => examOfficer.permissions.includes(permission),
+      moduleActive: (moduleCode) => moduleCode === "examinations",
+      reloadSession: vi.fn(),
+    });
+
+    renderPage();
+    await screen.findByRole("option", { name: /Term 1/ });
+    fireEvent.change(await screen.findByLabelText("Academic term"), { target: { value: "term-1" } });
+    fireEvent.change(screen.getByLabelText("Session code"), { target: { value: "EXAM-2027" } });
+    fireEvent.change(screen.getByLabelText("Session name"), { target: { value: "June Examination" } });
+    fireEvent.change(screen.getByLabelText("Exam start date"), { target: { value: "2027-06-01" } });
+    fireEvent.change(screen.getByLabelText("Exam end date"), { target: { value: "2027-06-10" } });
+    const createButton = screen.getByRole("button", { name: "Create session" });
+    expect(createButton).not.toBeDisabled();
+    fireEvent.submit(createButton.closest("form")!);
+
+    await waitFor(() => {
+      expect(createExamSession).toHaveBeenCalledWith("tenant-1", {
+        academicTermId: "term-1",
+        code: "EXAM-2027",
+        name: "June Examination",
+        startDate: "2027-06-01",
+        endDate: "2027-06-10",
+      });
+    });
+  });
+
+  it("registers eligible candidates for an open session and refreshes the register", async () => {
+    const examOfficer = {
+      ...membership,
+      permissions: ["exams.results.read", "academics.configure"],
+    };
+    vi.mocked(useAuth).mockReturnValue({
+      session: {
+        userId: "user-1",
+        email: "exam.officer@school.example",
+        fullName: "Exam Officer",
+        isPlatformSuperAdmin: false,
+        memberships: [examOfficer],
+        activeTenantId: "tenant-1",
+        activeMembership: examOfficer,
+      },
+      isLoading: false,
+      error: null,
+      isConfigured: true,
+      signIn: vi.fn(),
+      signInStudent: vi.fn(),
+      signUpStudent: vi.fn(),
+      signUp: vi.fn(),
+      signOut: vi.fn(),
+      switchInstitution: vi.fn(),
+      can: (permission) => examOfficer.permissions.includes(permission),
+      moduleActive: (moduleCode) => moduleCode === "examinations",
+      reloadSession: vi.fn(),
+    });
+    vi.mocked(listExamSessions).mockResolvedValue([examSession]);
+    vi.mocked(listUnits).mockResolvedValue([{
+      id: "unit-1",
+      tenant_id: "tenant-1",
+      department_id: "department-1",
+      code: "ICT101",
+      name: "Computer Applications",
+      unit_type: "both",
+      credit_hours: 3,
+      theory_hours: 30,
+      practical_hours: 45,
+    }]);
+
+    renderPage();
+    await screen.findByRole("option", { name: /EXAM-2027/ });
+    await screen.findAllByRole("option", { name: /ICT101/ });
+    fireEvent.change(await screen.findByLabelText("Exam session"), { target: { value: "session-1" } });
+    fireEvent.change(screen.getByLabelText("Registration unit"), { target: { value: "unit-1" } });
+    const registerButton = screen.getByRole("button", { name: "Register eligible candidates" });
+    expect(registerButton).not.toBeDisabled();
+    fireEvent.click(registerButton);
+
+    await waitFor(() => {
+      expect(registerExamCandidates).toHaveBeenCalledWith("tenant-1", "session-1", "unit-1");
+    });
+    expect(await screen.findByText(/2 eligible candidates registered/)).toBeInTheDocument();
+  });
+
+  it("creates a timetable slot with a facility and active staff invigilator", async () => {
+    const examOfficer = {
+      ...membership,
+      permissions: ["exams.results.read", "academics.configure"],
+    };
+    vi.mocked(useAuth).mockReturnValue({
+      session: {
+        userId: "user-1",
+        email: "exam.officer@school.example",
+        fullName: "Exam Officer",
+        isPlatformSuperAdmin: false,
+        memberships: [examOfficer],
+        activeTenantId: "tenant-1",
+        activeMembership: examOfficer,
+      },
+      isLoading: false,
+      error: null,
+      isConfigured: true,
+      signIn: vi.fn(),
+      signInStudent: vi.fn(),
+      signUpStudent: vi.fn(),
+      signUp: vi.fn(),
+      signOut: vi.fn(),
+      switchInstitution: vi.fn(),
+      can: (permission) => examOfficer.permissions.includes(permission),
+      moduleActive: (moduleCode) => moduleCode === "examinations",
+      reloadSession: vi.fn(),
+    });
+    vi.mocked(listExamSessions).mockResolvedValue([examSession]);
+    vi.mocked(listUnits).mockResolvedValue([{
+      id: "unit-1",
+      tenant_id: "tenant-1",
+      department_id: "department-1",
+      code: "ICT101",
+      name: "Computer Applications",
+      unit_type: "both",
+      credit_hours: 3,
+      theory_hours: 30,
+      practical_hours: 45,
+    }]);
+    vi.mocked(listExamFacilities).mockResolvedValue([{
+      id: "facility-1",
+      code: "ROOM1",
+      name: "Examination Hall",
+      facility_type: "exam_room",
+      capacity: 100,
+    }]);
+    vi.mocked(listExamInvigilators).mockResolvedValue([{
+      user_id: "invigilator-1",
+      staff_number: "STAFF-1",
+      first_name: "Pat",
+      last_name: "Trainer",
+    }]);
+
+    renderPage();
+    await screen.findByRole("option", { name: /EXAM-2027/ });
+    await screen.findAllByRole("option", { name: /ICT101/ });
+    await screen.findByRole("option", { name: /Examination Hall/ });
+    await screen.findByRole("option", { name: /Pat Trainer/ });
+    fireEvent.change(screen.getByLabelText("Exam session"), { target: { value: "session-1" } });
+    fireEvent.change(screen.getByLabelText("Timetable unit"), { target: { value: "unit-1" } });
+    fireEvent.change(screen.getByLabelText("Facility"), { target: { value: "facility-1" } });
+    fireEvent.change(screen.getByLabelText("Invigilator"), { target: { value: "invigilator-1" } });
+    fireEvent.change(screen.getByLabelText("Timetable date"), { target: { value: "2027-06-02" } });
+    fireEvent.change(screen.getByLabelText("Timetable start time"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByLabelText("Timetable end time"), { target: { value: "12:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add timetable slot" }));
+
+    await waitFor(() => {
+      expect(createExamTimetableSlot).toHaveBeenCalledWith("tenant-1", {
+        examSessionId: "session-1",
+        unitId: "unit-1",
+        facilityId: "facility-1",
+        examDate: "2027-06-02",
+        startTime: "09:00",
+        endTime: "12:00",
+        paperType: "theory",
+        invigilatorUserId: "invigilator-1",
+      });
+    });
   });
 
   it("submits a result to the configured sequential workflow", async () => {

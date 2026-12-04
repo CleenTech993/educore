@@ -18,6 +18,7 @@ export interface DepartmentRow {
   code: string;
   name: string;
   description: string | null;
+  hod_user_id?: string | null;
 }
 
 export interface FacilityRow {

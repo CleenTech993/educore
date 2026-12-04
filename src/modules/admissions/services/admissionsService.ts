@@ -51,6 +51,66 @@ export interface AdmissionApplicationRow {
   student_admission_number: string | null;
 }
 
+export interface MyAdmissionApplicationRow {
+  id: string;
+  tenant_id: string;
+  intake_id: string;
+  application_number: string;
+  first_name: string;
+  last_name: string;
+  first_choice_programme_id: string;
+  status: ApplicationStatus;
+  submitted_at: string;
+  decision_reason: string | null;
+}
+
+export interface AdmissionApplicationDocumentRow {
+  id: string;
+  tenant_id: string;
+  application_id: string;
+  document_type: string;
+  file_name: string;
+  storage_path: string;
+  verified: boolean;
+  verified_by: string | null;
+  verified_at: string | null;
+  rejection_reason: string | null;
+  uploaded_at: string;
+}
+
+export interface AdmissionOfferRow {
+  id: string;
+  tenant_id: string;
+  application_id: string;
+  programme_id: string;
+  offer_number: string;
+  status: "pending" | "accepted" | "declined" | "expired" | "cancelled";
+  issued_at: string;
+  expires_at: string;
+  responded_at: string | null;
+  response_reason: string | null;
+}
+
+export interface MyAdmissionOfferRow extends AdmissionOfferRow {
+  application_number: string;
+  programme_name: string;
+  admission_number: string | null;
+}
+
+export interface AdmissionSelectionRecordRow {
+  id: string;
+  tenant_id: string;
+  application_id: string;
+  recommended_programme_id: string;
+  recommendation: "offer" | "waitlist" | "reject";
+  merit_score: number | null;
+  rationale: string;
+  committee_members: string[];
+  conflict_declarations: string[];
+  recorded_by: string | null;
+  created_at: string;
+}
+
 export interface SubmitApplicationInput {
   tenant_id: string;
   intake_id: string;
@@ -153,6 +213,144 @@ export async function submitOnlineApplication(
   };
 }
 
+  export async function submitPublicAdmissionApplication(
+    input: SubmitApplicationInput
+  ): Promise<{ id: string; application_number: string; status: ApplicationStatus }> {
+    assertTenantContext(input.tenant_id);
+    const client = getSupabaseClient();
+    const { data: userData, error: userError } = await client.auth.getUser();
+    if (userError) throw new Error(userError.message);
+    if (!userData.user?.email || userData.user.email.toLowerCase() !== input.email.trim().toLowerCase()) {
+      throw new Error("The application email must match the signed-in, verified applicant account.");
+    }
+
+    const { data, error } = await client.rpc("submit_public_admission_application", {
+      p_tenant_id: input.tenant_id,
+      p_application: input,
+    });
+    if (error) throw new Error(error.message);
+    const result = data as { id?: unknown; application_number?: unknown; status?: unknown } | null;
+    if (
+      typeof result?.id !== "string"
+      || typeof result.application_number !== "string"
+      || result.status !== "submitted"
+    ) {
+      throw new Error("The admission portal returned an incomplete application reference.");
+    }
+    return {
+      id: result.id,
+      application_number: result.application_number,
+      status: "submitted",
+    };
+  }
+
+  export async function listMyAdmissionApplications(tenantId: string): Promise<MyAdmissionApplicationRow[]> {
+    assertTenantContext(tenantId);
+    const { data, error } = await getSupabaseClient().rpc("list_my_admission_applications", {
+      p_tenant_id: tenantId,
+    });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as MyAdmissionApplicationRow[];
+  }
+
+  export async function listApplicationDocuments(
+    tenantId: string,
+    applicationId: string
+  ): Promise<AdmissionApplicationDocumentRow[]> {
+    assertTenantContext(tenantId);
+    const { data, error } = await getSupabaseClient()
+      .from("application_documents")
+      .select("id, tenant_id, application_id, document_type, file_name, storage_path, verified, verified_by, verified_at, rejection_reason, uploaded_at")
+      .eq("tenant_id", tenantId)
+      .eq("application_id", applicationId)
+      .order("uploaded_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdmissionApplicationDocumentRow[];
+  }
+
+  export async function uploadApplicationDocument(params: {
+    tenantId: string;
+    applicationId: string;
+    documentType: string;
+    file: File;
+  }): Promise<void> {
+    assertTenantContext(params.tenantId);
+    const allowedTypes = new Set(["application/pdf", "image/jpeg", "image/png"]);
+    if (!allowedTypes.has(params.file.type) || params.file.size < 1 || params.file.size > 10 * 1024 * 1024) {
+      throw new Error("Choose a non-empty PDF, JPEG, or PNG file no larger than 10 MB.");
+    }
+    const client = getSupabaseClient();
+    const { data: userData, error: userError } = await client.auth.getUser();
+    if (userError) throw new Error(userError.message);
+    if (!userData.user) throw new Error("Sign in to your applicant account before uploading documents.");
+
+    const safeFileName = params.file.name.replace(/[^\w.-]+/g, "_").slice(-160);
+    const storagePath = `${params.tenantId}/${params.applicationId}/${crypto.randomUUID()}_${safeFileName}`;
+    const { error: uploadError } = await client.storage.from("admission-documents").upload(storagePath, params.file, {
+      contentType: params.file.type,
+      upsert: false,
+    });
+    if (uploadError) throw new Error(uploadError.message);
+
+    const { error: registerError } = await client.from("application_documents").insert({
+      tenant_id: params.tenantId,
+      application_id: params.applicationId,
+      document_type: params.documentType,
+      file_name: params.file.name,
+      storage_path: storagePath,
+      uploaded_by: userData.user.id,
+      content_type: params.file.type,
+      size_bytes: params.file.size,
+    });
+    if (registerError) {
+      const { error: cleanupError } = await client.storage.from("admission-documents").remove([storagePath]);
+      if (cleanupError) {
+        throw new Error(`${registerError.message} The uploaded document could not be removed: ${cleanupError.message}`);
+      }
+      throw new Error(registerError.message);
+    }
+  }
+
+  export async function getApplicationDocumentUrl(tenantId: string, storagePath: string): Promise<string> {
+    assertTenantContext(tenantId);
+    if (!storagePath.startsWith(`${tenantId}/`)) {
+      throw new Error("The document does not belong to the active institution.");
+    }
+    const { data, error } = await getSupabaseClient()
+      .storage.from("admission-documents")
+      .createSignedUrl(storagePath, 60);
+    if (error) throw new Error(error.message);
+    return data.signedUrl;
+  }
+
+  export async function reviewApplicationDocument(params: {
+    tenantId: string;
+    documentId: string;
+    verified: boolean;
+    rejectionReason?: string;
+  }): Promise<void> {
+    assertTenantContext(params.tenantId);
+    const client = getSupabaseClient();
+    const { data: userData, error: userError } = await client.auth.getUser();
+    if (userError) throw new Error(userError.message);
+    if (!userData.user) throw new Error("Sign in before reviewing an application document.");
+    if (!params.verified && !params.rejectionReason?.trim()) {
+      throw new Error("Provide a reason when rejecting an application document.");
+    }
+
+    const { error } = await client
+      .from("application_documents")
+      .update({
+        verified: params.verified,
+        verified_by: userData.user.id,
+        verified_at: new Date().toISOString(),
+        rejection_reason: params.verified ? null : params.rejectionReason!.trim(),
+      })
+      .eq("tenant_id", params.tenantId)
+      .eq("id", params.documentId);
+    if (error) throw new Error(error.message);
+  }
+
 export async function recordAdmissionFeePayment(params: {
   tenantId: string;
   applicationId: string;
@@ -203,4 +401,94 @@ export async function submitAdmissionApplicationForApproval(
   if (error) throw new Error(error.message);
   if (typeof data !== "string") throw new Error("The admission approval request returned no request ID.");
   return data;
+}
+
+export async function recordAdmissionSelection(params: {
+  tenantId: string;
+  applicationId: string;
+  programmeId: string;
+  recommendation: "offer" | "waitlist" | "reject";
+  meritScore: number | null;
+  rationale: string;
+  committeeMembers: string[];
+  conflictDeclarations: string[];
+}): Promise<string> {
+  assertTenantContext(params.tenantId);
+  const { data, error } = await getSupabaseClient().rpc("record_admission_selection", {
+    p_tenant_id: params.tenantId,
+    p_application_id: params.applicationId,
+    p_programme_id: params.programmeId,
+    p_recommendation: params.recommendation,
+    p_merit_score: params.meritScore,
+    p_rationale: params.rationale,
+    p_committee_members: params.committeeMembers,
+    p_conflict_declarations: params.conflictDeclarations,
+  });
+  if (error) throw new Error(error.message);
+  if (typeof data !== "string") throw new Error("The admission selection record returned no identifier.");
+  return data;
+}
+
+export async function listAdmissionSelectionRecords(
+  tenantId: string,
+  applicationId: string
+): Promise<AdmissionSelectionRecordRow[]> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient()
+    .from("admission_selection_records")
+    .select("id, tenant_id, application_id, recommended_programme_id, recommendation, merit_score, rationale, committee_members, conflict_declarations, recorded_by, created_at")
+    .eq("tenant_id", tenantId)
+    .eq("application_id", applicationId)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as AdmissionSelectionRecordRow[];
+}
+
+export async function listAdmissionOffers(tenantId: string): Promise<AdmissionOfferRow[]> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("list_admission_offers", {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as AdmissionOfferRow[];
+}
+
+export async function listMyAdmissionOffers(tenantId: string): Promise<MyAdmissionOfferRow[]> {
+  assertTenantContext(tenantId);
+  const { data, error } = await getSupabaseClient().rpc("list_my_admission_offers", {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as MyAdmissionOfferRow[];
+}
+
+export async function respondToAdmissionOffer(params: {
+  tenantId: string;
+  offerId: string;
+  accept: boolean;
+  reason?: string;
+}): Promise<{ status: "accepted" | "declined" | "expired"; admissionNumber: string | null }> {
+  assertTenantContext(params.tenantId);
+  const { data, error } = await getSupabaseClient().rpc("respond_to_admission_offer", {
+    p_tenant_id: params.tenantId,
+    p_offer_id: params.offerId,
+    p_accept: params.accept,
+    p_reason: params.reason ?? null,
+  });
+  if (error) throw new Error(error.message);
+  const result = data as { status?: unknown; admission_number?: unknown } | null;
+  if (
+    result?.status !== "accepted"
+    && result?.status !== "declined"
+    && result?.status !== "expired"
+  ) {
+    throw new Error("The admission offer response returned an invalid status.");
+  }
+  if (result.admission_number !== null && typeof result.admission_number !== "string") {
+    throw new Error("The admission offer response returned an invalid admission number.");
+  }
+  return {
+    status: result.status,
+    admissionNumber: typeof result.admission_number === "string" ? result.admission_number : null,
+  };
 }
