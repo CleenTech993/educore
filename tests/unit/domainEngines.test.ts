@@ -13,6 +13,7 @@ import { normalizeKenyanPhone } from "../../src/core/integrations/providerAdapte
 import { generateAdmissionLetterPdf, generateFeeReceiptPdf, generateTranscriptPdf } from "../../src/core/integrations/documentPdfService";
 import { EDUCATION_MODEL_PROFILES, resolveGrade } from "../../src/education-models/common/educationModelRegistry";
 import type { Institution } from "../../src/core/tenancy/types";
+import { buildProcurementPdf } from "../../src/modules/inventory/services/procurementDocumentService";
 
 const SAMPLE_INST: Institution = {
   id: "a0000000-0000-0000-0000-000000000001",
@@ -118,6 +119,22 @@ describe("EduCore Domain Engines (CBET, Exams, Finance, HR, Timetable, Graduatio
     expect(pay.housingLevy).toBe(975);
     expect(pay.paye).toBeGreaterThan(0);
     expect(pay.netPay).toBeLessThan(65000);
+  });
+
+  it("generates printable institution-branded procurement documents", async () => {
+    const pdf = await buildProcurementPdf({
+      institution: SAMPLE_INST,
+      title: "Purchase Order",
+      referenceNumber: "PO-2025-00001",
+      snapshot: {
+        supplier: "Test Supplier",
+        total_kes: 12500,
+        lines: [{ description: "Laboratory equipment", quantity: 2 }],
+      },
+    });
+
+    expect(pdf.type).toBe("application/pdf");
+    expect(pdf.size).toBeGreaterThan(0);
   });
 
   it("detects facility, trainer, and cohort timetable overlaps", () => {
