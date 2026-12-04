@@ -89,6 +89,19 @@ describe("EduCore Domain Engines (CBET, Exams, Finance, HR, Timetable, Graduatio
         { accountId: "1200", debitKes: 0, creditKes: 10000 },
       ]).balanced
     ).toBe(false);
+
+    expect(
+      validateDoubleEntryJournal([
+        { accountId: "1010", debitKes: Number.NaN, creditKes: 0 },
+        { accountId: "1200", debitKes: 0, creditKes: Number.NaN },
+      ]).balanced
+    ).toBe(false);
+    expect(
+      validateDoubleEntryJournal([
+        { accountId: "1010", debitKes: 100, creditKes: 100 },
+        { accountId: "1200", debitKes: 0, creditKes: 200 },
+      ]).balanced
+    ).toBe(false);
   });
 
   it("normalizes Kenyan phone numbers for M-Pesa Daraja STK Push", () => {

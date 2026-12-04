@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { Search, ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, Download, FileDown, FileSpreadsheet, Printer } from "lucide-react";
 import { Button, Input } from "./ui";
 import { downloadCsv } from "../utilities/cn";
+import { downloadExcelXml, downloadPdf, openPrintView } from "../utilities/tableExports";
 
 export interface ColumnDef<T> {
   key: string;
@@ -36,24 +37,50 @@ export function DataTable<T>({
   const [page, setPage] = useState(1);
 
   const filtered = useMemo(() => {
-    if (!query.trim() || !searchFilter) return data;
+    if (!query.trim()) return data;
     const q = query.trim().toLowerCase();
-    return data.filter((row) => searchFilter(row, q));
-  }, [data, query, searchFilter]);
+    if (searchFilter) return data.filter((row) => searchFilter(row, q));
+    return data.filter((row) =>
+      columns.some((column) =>
+        column.exportValue &&
+        String(column.exportValue(row)).toLowerCase().includes(q)
+      )
+    );
+  }, [columns, data, query, searchFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const paginated = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-  const handleExport = () => {
-    if (!exportFilename) return;
-    const exportColumns = columns.filter(
+  const exportColumns = columns.filter(
       (column): column is ColumnDef<T> & { exportValue: (row: T) => string | number } =>
         typeof column.exportValue === "function"
-    );
-    const headers = exportColumns.map((column) => column.exportHeader ?? column.header);
-    const rows = filtered.map((row) => exportColumns.map((column) => column.exportValue(row)));
+  );
+  const exportHeaders = exportColumns.map((column) => column.exportHeader ?? column.header);
+  const exportRows = filtered.map((row) => exportColumns.map((column) => column.exportValue(row)));
+  const exportTitle = exportFilename?.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ") ?? "Report";
+
+  const handleExportCsv = () => {
+    if (!exportFilename) return;
+    const headers = exportHeaders;
+    const rows = exportRows;
     downloadCsv(exportFilename, headers, rows);
+  };
+
+  const handleExportExcel = () => {
+    if (!exportFilename) return;
+    downloadExcelXml(exportFilename.replace(/\.[^.]+$/, ".xls"), exportTitle, exportHeaders, exportRows);
+  };
+
+  const handleExportPdf = () => {
+    if (!exportFilename) return;
+    downloadPdf(exportFilename.replace(/\.[^.]+$/, ".pdf"), exportTitle, exportHeaders, exportRows);
+  };
+
+  const handlePrint = () => {
+    if (!openPrintView(exportTitle, exportHeaders, exportRows)) {
+      window.alert("The print window was blocked. Allow pop-ups to print this report.");
+    }
   };
 
   return (
@@ -73,11 +100,21 @@ export function DataTable<T>({
         </div>
         <div className="flex items-center gap-2">
           {toolbarExtra}
-          {exportFilename && columns.some((column) => column.exportValue) && (
-            <Button variant="outline" size="sm" onClick={handleExport}>
-              <Download className="h-3.5 w-3.5" />
-              Export CSV
-            </Button>
+          {exportFilename && exportColumns.length > 0 && (
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={handleExportCsv}>
+                <Download className="h-3.5 w-3.5" /> CSV
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={handleExportExcel}>
+                <FileSpreadsheet className="h-3.5 w-3.5" /> Excel
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={handleExportPdf}>
+                <FileDown className="h-3.5 w-3.5" /> PDF
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={handlePrint}>
+                <Printer className="h-3.5 w-3.5" /> Print
+              </Button>
+            </>
           )}
         </div>
       </div>
