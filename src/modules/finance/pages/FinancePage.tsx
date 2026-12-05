@@ -131,6 +131,9 @@ export function FinancePage() {
   const membership = session?.activeMembership;
   const tenantId = membership?.tenantId ?? "";
   const queryClient = useQueryClient();
+  const [activeWorkspace, setActiveWorkspace] = useState<
+    "overview" | "student-fees" | "accounting" | "banking" | "budgets" | "payables" | "petty-cash" | "controls"
+  >("overview");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errMessage, setErrMessage] = useState<string | null>(null);
   const [selectedPeriodId, setSelectedPeriodId] = useState("");
@@ -1183,8 +1186,37 @@ export function FinancePage() {
           </Select>
         </div>
 
-        <DepartmentBudgetApprovalCard />
+        <div className="sticky top-14 z-10 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex min-w-max gap-2" role="group" aria-label="Finance workspaces">
+            {([
+              ["overview", "Overview"],
+              ["student-fees", "Student fees"],
+              ["accounting", "Accounting"],
+              ["banking", "Banking & cash"],
+              ["budgets", "Budgets"],
+              ["payables", "Payables & assets"],
+              ["petty-cash", "Petty cash & imprest"],
+              ["controls", "Controls"],
+            ] as const).map(([workspace, label]) => (
+              <Button
+                key={workspace}
+                type="button"
+                size="sm"
+                variant={activeWorkspace === workspace ? "default" : "outline"}
+                aria-pressed={activeWorkspace === workspace}
+                onClick={() => setActiveWorkspace(workspace)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </div>
 
+        <section hidden={activeWorkspace !== "budgets"} className="space-y-6">
+        <DepartmentBudgetApprovalCard />
+        </section>
+
+        <section hidden={activeWorkspace !== "accounting"} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><BookOpen className="h-4 w-4" /> Accounting periods & general ledger</CardTitle>
@@ -1354,7 +1386,9 @@ export function FinancePage() {
             </div>
           </CardContent>
         </Card>
+        </section>
 
+        <section hidden={activeWorkspace !== "banking"} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Bank accounts & reconciliation</CardTitle>
@@ -1688,7 +1722,9 @@ export function FinancePage() {
             ))}
           </CardContent>
         </Card>
+        </section>
 
+        <section hidden={activeWorkspace !== "payables"} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Accounts payable</CardTitle>
@@ -1907,7 +1943,9 @@ export function FinancePage() {
             )}
           </CardContent>
         </Card>
+        </section>
 
+        <section hidden={activeWorkspace !== "budgets"} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Budgets, revisions & commitments</CardTitle>
@@ -2218,7 +2256,9 @@ export function FinancePage() {
             )}
           </CardContent>
         </Card>
+        </section>
 
+        <section hidden={activeWorkspace !== "payables"} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Fixed assets & depreciation</CardTitle>
@@ -2399,7 +2439,9 @@ export function FinancePage() {
             )}
           </CardContent>
         </Card>
+        </section>
 
+        <section hidden={activeWorkspace !== "banking"} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Cashbook & financial-year close</CardTitle>
@@ -2447,7 +2489,9 @@ export function FinancePage() {
             )}
           </CardContent>
         </Card>
+        </section>
 
+        <section hidden={activeWorkspace !== "budgets"} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Expenditure by department and account</CardTitle>
@@ -2470,7 +2514,9 @@ export function FinancePage() {
             ) : <p className="text-sm text-slate-500">No posted expense journal lines exist for this year. Assign departments to manual journals or supplier bills to improve attribution.</p>}
           </CardContent>
         </Card>
+        </section>
 
+        <section hidden={activeWorkspace !== "petty-cash"} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Petty cash & imprest</CardTitle>
@@ -2657,7 +2703,9 @@ export function FinancePage() {
             )}
           </CardContent>
         </Card>
+        </section>
 
+        <section hidden={activeWorkspace !== "controls"} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Journal reversal controls</CardTitle>
@@ -2697,7 +2745,9 @@ export function FinancePage() {
             {!journalReversalQuery.isLoading && reversalRequests.length === 0 && <p className="text-sm text-slate-500">No reversal requests.</p>}
           </CardContent>
         </Card>
+        </section>
 
+        <section hidden={activeWorkspace !== "student-fees"} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Student finance controls</CardTitle>
@@ -2797,7 +2847,9 @@ export function FinancePage() {
             {arrearsQuery.error instanceof Error && <ErrorState error={arrearsQuery.error.message} />}
           </CardContent>
         </Card>
+        </section>
 
+        <section hidden={activeWorkspace !== "accounting"} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Financial reports</CardTitle>
@@ -2905,13 +2957,17 @@ export function FinancePage() {
             </div>
           </CardContent>
         </Card>
+        </section>
 
+        <section hidden={activeWorkspace !== "overview"}>
         <div className="grid gap-4 sm:grid-cols-3">
           <KpiCard title="Total Fees Billed" value={formatKes(summary.totalInvoiced)} icon={<Receipt className="h-4 w-4" />} />
           <KpiCard title="Verified Collections" value={formatKes(summary.totalPaid)} icon={<Wallet className="h-4 w-4" />} />
           <KpiCard title="Outstanding Receivables" value={formatKes(summary.balance)} icon={<Smartphone className="h-4 w-4" />} />
         </div>
+        </section>
 
+        <section hidden={activeWorkspace !== "student-fees"} className="space-y-6">
         {can("finance.invoices.manage") && (
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
@@ -3011,6 +3067,7 @@ export function FinancePage() {
             </Card>
           </div>
         )}
+        </section>
       </div>
     </ModuleGate>
   );
