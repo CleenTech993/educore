@@ -10,6 +10,10 @@ export function getAuthenticatedHomePath(session: UserSessionContext): string {
       return "/app/guardian-portal";
     case "trainer":
       return "/app/trainer-portal";
+    case "institution_administrator":
+      return session.activeMembership.permissions.includes("rbac.members.read")
+        ? "/app/admin"
+        : "/app/dashboard";
     default:
       return "/app/dashboard";
   }

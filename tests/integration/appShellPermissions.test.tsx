@@ -99,4 +99,16 @@ describe("AppShell navigation permissions", () => {
     expect(screen.queryByRole("link", { name: "Trainer Portal" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Admissions" })).toBeNull();
   });
+
+  it("shows institution administration links only when the corresponding permissions are granted", () => {
+    renderShell(
+      ["rbac.members.read", "rbac.members.manage", "rbac.roles.manage", "audit.read"],
+      "institution_administrator"
+    );
+
+    expect(screen.getByRole("link", { name: "Administration" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Staff & Roles" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Audit Log" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Finance & M-Pesa" })).toBeNull();
+  });
 });
