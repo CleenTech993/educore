@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Package } from "lucide-react";
 import { useAuth } from "../../../core/auth/AuthContext";
@@ -11,11 +11,19 @@ import { ProcurementLifecycleWorkspace } from "./ProcurementLifecycleWorkspace";
 import { DepartmentAssetApprovalCard } from "../../departments/components/DepartmentAssetApprovalCard";
 import {
   listInventoryItems,
-  listInventoryStockMovements,
+  listInventoryStores,
+  listInventoryStoreBalances,
+  listInventoryStoreBatches,
+  listInventoryStoreMovements,
+  createInventoryStore,
   listPurchaseRequisitions,
-  submitInventoryStockMovement,
+  submitInventoryStoreMovement,
+  updateInventoryItemTracking,
+  updateInventoryStoreReorderLevel,
   submitPurchaseRequisitionForApproval,
-  type InventoryItemRow,
+  type InventoryStoreBalanceRow,
+  type InventoryStoreMovementRow,
+  type InventoryStoreRow,
   type InventoryStockMovementRow,
   type PurchaseRequisitionRow,
 } from "../services/inventoryService";
@@ -30,34 +38,120 @@ export function InventoryProcurementPage() {
   const [movementQuantity, setMovementQuantity] = useState("");
   const [movementReason, setMovementReason] = useState("");
   const [movementReference, setMovementReference] = useState("");
+  const [movementBatchNumber, setMovementBatchNumber] = useState("");
+  const [movementExpiryDate, setMovementExpiryDate] = useState("");
+  const [movementUnitCost, setMovementUnitCost] = useState("");
+  const [selectedStoreId, setSelectedStoreId] = useState("");
+  const [newStoreCode, setNewStoreCode] = useState("");
+  const [newStoreName, setNewStoreName] = useState("");
+  const [newStoreLocation, setNewStoreLocation] = useState("");
+  const [newStoreType, setNewStoreType] = useState<InventoryStoreRow["store_type"]>("departmental");
+  const [configItemId, setConfigItemId] = useState("");
+  const [configRequiresBatch, setConfigRequiresBatch] = useState(false);
+  const [configRequiresExpiry, setConfigRequiresExpiry] = useState(false);
+  const [configReorderLevel, setConfigReorderLevel] = useState("");
 
   const itemsQuery = useQuery({ queryKey: ["inventory", tenantId], queryFn: () => listInventoryItems(tenantId), enabled: Boolean(tenantId) });
-  const movementsQuery = useQuery({
-    queryKey: ["inventory-stock-movements", tenantId],
-    queryFn: () => listInventoryStockMovements(tenantId),
+  const storesQuery = useQuery({
+    queryKey: ["inventory-stores", tenantId],
+    queryFn: () => listInventoryStores(tenantId),
     enabled: Boolean(tenantId),
+  });
+  useEffect(() => {
+    setSelectedStoreId("");
+    setMovementItemId("");
+    setConfigItemId("");
+  }, [tenantId]);
+  useEffect(() => {
+    if (!selectedStoreId && storesQuery.data?.length) {
+      setSelectedStoreId(storesQuery.data.find((store) => store.is_primary)?.id ?? storesQuery.data[0].id);
+    }
+  }, [selectedStoreId, storesQuery.data]);
+  const balancesQuery = useQuery({
+    queryKey: ["inventory-store-balances", tenantId, selectedStoreId],
+    queryFn: () => listInventoryStoreBalances(tenantId, selectedStoreId),
+    enabled: Boolean(tenantId && selectedStoreId),
+  });
+  const batchesQuery = useQuery({
+    queryKey: ["inventory-store-batches", tenantId, selectedStoreId],
+    queryFn: () => listInventoryStoreBatches(tenantId, selectedStoreId),
+    enabled: Boolean(tenantId && selectedStoreId),
+  });
+  const movementsQuery = useQuery({
+    queryKey: ["inventory-store-movements", tenantId, selectedStoreId],
+    queryFn: () => listInventoryStoreMovements(tenantId, selectedStoreId),
+    enabled: Boolean(tenantId && selectedStoreId),
   });
   const reqsQuery = useQuery({ queryKey: ["requisitions", tenantId], queryFn: () => listPurchaseRequisitions(tenantId), enabled: Boolean(tenantId) });
 
   const movementMutation = useMutation({
-    mutationFn: () => submitInventoryStockMovement({
-      tenantId,
+    mutationFn: () => submitInventoryStoreMovement(tenantId, {
+      storeId: selectedStoreId,
       inventoryItemId: movementItemId,
       movementType,
       quantity: Number(movementQuantity),
       reason: movementReason,
       referenceNumber: movementReference,
+      batchNumber: movementBatchNumber,
+      expiryDate: movementExpiryDate || null,
+      unitCostKes: movementUnitCost ? Number(movementUnitCost) : null,
     }),
     onSuccess: async () => {
-      setFeedback("Stock movement submitted for sequential approval. On-hand stock changes only after final approval.");
+      setFeedback("Stock movement submitted for sequential approval. Store and batch balances update only after final approval.");
       setMovementQuantity("");
       setMovementReason("");
       setMovementReference("");
+      setMovementBatchNumber("");
+      setMovementExpiryDate("");
+      setMovementUnitCost("");
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["inventory-stock-movements", tenantId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-store-movements", tenantId, selectedStoreId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-store-balances", tenantId, selectedStoreId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-store-batches", tenantId, selectedStoreId] }),
         queryClient.invalidateQueries({ queryKey: ["institution-workflow-inbox", tenantId] }),
         queryClient.invalidateQueries({ queryKey: ["my-institution-workflow-requests", tenantId] }),
       ]);
+    },
+  });
+  const createStoreMutation = useMutation({
+    mutationFn: () => createInventoryStore(tenantId, {
+      storeCode: newStoreCode,
+      name: newStoreName,
+      storeType: newStoreType,
+      location: newStoreLocation,
+    }),
+    onSuccess: async (storeId) => {
+      setSelectedStoreId(storeId);
+      setNewStoreCode("");
+      setNewStoreName("");
+      setNewStoreLocation("");
+      setFeedback("Store created. Existing inventory items are available for stock movement.");
+      await queryClient.invalidateQueries({ queryKey: ["inventory-stores", tenantId] });
+    },
+  });
+  const trackingMutation = useMutation({
+    mutationFn: () => updateInventoryItemTracking(tenantId, {
+      inventoryItemId: configItemId,
+      requiresBatch: configRequiresBatch,
+      requiresExpiryDate: configRequiresExpiry,
+    }),
+    onSuccess: async () => {
+      setFeedback("Item batch and expiry tracking settings updated.");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["inventory-store-balances", tenantId, selectedStoreId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-store-batches", tenantId, selectedStoreId] }),
+      ]);
+    },
+  });
+  const reorderMutation = useMutation({
+    mutationFn: () => updateInventoryStoreReorderLevel(tenantId, {
+      storeId: selectedStoreId,
+      inventoryItemId: configItemId,
+      reorderLevel: Number(configReorderLevel),
+    }),
+    onSuccess: async () => {
+      setFeedback("Store reorder level updated.");
+      await queryClient.invalidateQueries({ queryKey: ["inventory-store-balances", tenantId, selectedStoreId] });
     },
   });
 
@@ -74,18 +168,36 @@ export function InventoryProcurementPage() {
   });
 
   const items = itemsQuery.data ?? [];
+  const stores = storesQuery.data ?? [];
+  const balances = balancesQuery.data ?? [];
+  const batches = batchesQuery.data ?? [];
   const movements = movementsQuery.data ?? [];
-  const lowStock = items.filter((i) => Number(i.quantity_on_hand) <= Number(i.reorder_level));
+  const lowStock = balances.filter((i) => Number(i.quantity_on_hand) <= Number(i.reorder_level));
+  const selectedBalance = balances.find((item) => item.inventory_item_id === movementItemId);
+  const selectedConfigBalance = balances.find((item) => item.inventory_item_id === configItemId);
   const pendingMovementCount = movements.filter((movement) => movement.status === "pending").length;
   const parsedQuantity = Number(movementQuantity);
   const movementQuantityValid = Number.isFinite(parsedQuantity) &&
     (movementType === "adjustment" ? parsedQuantity !== 0 : parsedQuantity > 0);
-  const errors = [itemsQuery.error, movementsQuery.error, reqsQuery.error, movementMutation.error, submitMutation.error]
+  const quantityToIssue = movementType === "issue" ? parsedQuantity : Math.max(0, -parsedQuantity);
+  const movementBatchValid = !selectedBalance?.requires_batch ||
+    (movementType === "receipt" || (movementType === "adjustment" && parsedQuantity > 0)
+      ? movementBatchNumber.trim().length > 0
+      : batches.some((batch) =>
+        batch.inventory_item_id === movementItemId &&
+        batch.batch_number === movementBatchNumber &&
+        batch.quantity_on_hand >= quantityToIssue
+      ));
+  const errors = [
+    itemsQuery.error, storesQuery.error, balancesQuery.error, batchesQuery.error,
+    movementsQuery.error, reqsQuery.error, movementMutation.error, createStoreMutation.error,
+    trackingMutation.error, reorderMutation.error, submitMutation.error,
+  ]
     .filter((error): error is Error => error instanceof Error);
 
-  const itemCols: ColumnDef<InventoryItemRow>[] = [
+  const itemCols: ColumnDef<InventoryStoreBalanceRow>[] = [
     { key: "code", header: "Item Code", render: (i) => <span className="font-mono text-xs">{i.item_code}</span> },
-    { key: "name", header: "Item / Asset", render: (i) => i.name },
+    { key: "name", header: "Item / Asset", render: (i) => i.item_name },
     { key: "qty", header: "Stock", render: (i) => `${i.quantity_on_hand} ${i.unit_of_measure}` },
     {
       key: "alert",
@@ -145,16 +257,18 @@ export function InventoryProcurementPage() {
     },
   ];
 
-  const movementCols: ColumnDef<InventoryStockMovementRow>[] = [
+  const movementCols: ColumnDef<InventoryStoreMovementRow>[] = [
     { key: "created", header: "Submitted", render: (movement) => new Date(movement.created_at).toLocaleString() },
     { key: "item", header: "Item", render: (movement) => `${movement.item_code} — ${movement.item_name}` },
+    { key: "batch", header: "Batch", render: (movement) => movement.batch_number ?? "—" },
     { key: "type", header: "Movement", render: (movement) => movement.movement_type },
     {
       key: "quantity",
       header: "Quantity change",
       render: (movement) => {
         const quantity = Math.abs(Number(movement.quantity_delta)).toLocaleString(undefined, { maximumFractionDigits: 2 });
-        return `${movement.quantity_delta > 0 ? "+" : "-"}${quantity} ${movement.unit_of_measure}`;
+        const unit = balances.find((item) => item.inventory_item_id === movement.inventory_item_id)?.unit_of_measure ?? "";
+        return `${movement.quantity_delta > 0 ? "+" : "-"}${quantity} ${unit}`;
       },
     },
     {
@@ -162,7 +276,7 @@ export function InventoryProcurementPage() {
       header: "Balance after approval",
       render: (movement) => movement.quantity_before === null || movement.quantity_after === null
         ? "—"
-        : `${movement.quantity_before} to ${movement.quantity_after} ${movement.unit_of_measure}`,
+        : `${movement.quantity_before} to ${movement.quantity_after} ${balances.find((item) => item.inventory_item_id === movement.inventory_item_id)?.unit_of_measure ?? ""}`,
     },
     {
       key: "status",
@@ -214,10 +328,78 @@ export function InventoryProcurementPage() {
 
         <Card>
           <CardHeader>
+            <CardTitle>Inventory Stores</CardTitle>
+            <p className="text-sm text-slate-500">Each store maintains a separate balance and approval-backed movement ledger.</p>
+          </CardHeader>
+          <CardContent className="grid gap-4 lg:grid-cols-2">
+            <label className="grid gap-1 text-sm">
+              Active store
+              <select
+                aria-label="Active inventory store"
+                className="rounded border px-3 py-2"
+                value={selectedStoreId}
+                onChange={(event) => {
+                  setSelectedStoreId(event.target.value);
+                  setConfigItemId("");
+                  setConfigReorderLevel("");
+                  setMovementBatchNumber("");
+                }}
+                disabled={!stores.length}
+              >
+                {stores.map((store) => (
+                  <option key={store.id} value={store.id}>
+                    {store.name}{store.is_primary ? " (Primary)" : ""} — {store.store_code}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <form
+              className="grid gap-3 sm:grid-cols-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setFeedback(null);
+                createStoreMutation.mutate();
+              }}
+            >
+              <label className="grid gap-1 text-sm">
+                Store code
+                <input className="rounded border px-3 py-2" required minLength={2} maxLength={32} value={newStoreCode} onChange={(event) => setNewStoreCode(event.target.value)} />
+              </label>
+              <label className="grid gap-1 text-sm">
+                Store name
+                <input className="rounded border px-3 py-2" required minLength={2} maxLength={120} value={newStoreName} onChange={(event) => setNewStoreName(event.target.value)} />
+              </label>
+              <label className="grid gap-1 text-sm">
+                Type
+                <select className="rounded border px-3 py-2" value={newStoreType} onChange={(event) => setNewStoreType(event.target.value as InventoryStoreRow["store_type"])}>
+                  <option value="departmental">Departmental</option>
+                  <option value="kitchen">Kitchen</option>
+                  <option value="workshop">Workshop</option>
+                  <option value="ict">ICT</option>
+                  <option value="maintenance">Maintenance</option>
+                  <option value="medical">Medical</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+              <label className="grid gap-1 text-sm">
+                Location
+                <input className="rounded border px-3 py-2" maxLength={200} value={newStoreLocation} onChange={(event) => setNewStoreLocation(event.target.value)} />
+              </label>
+              <div className="sm:col-span-2">
+                <Button type="submit" disabled={createStoreMutation.isPending || newStoreCode.trim().length < 2 || newStoreName.trim().length < 2}>
+                  Create store
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
             <CardTitle>Record Stock Movement</CardTitle>
             <p className="text-sm text-slate-500">
               Receipts and issues take a positive quantity. Adjustments use a signed change (+ to add, - to remove).
-              On-hand stock is updated only when the final workflow approver approves.
+              Store and batch balances update only when the final workflow approver approves.
             </p>
           </CardHeader>
           <CardContent>
@@ -236,7 +418,10 @@ export function InventoryProcurementPage() {
                   className="rounded border px-3 py-2"
                   required
                   value={movementItemId}
-                  onChange={(event) => setMovementItemId(event.target.value)}
+                  onChange={(event) => {
+                    setMovementItemId(event.target.value);
+                    setMovementBatchNumber("");
+                  }}
                 >
                   <option value="">Select an item</option>
                   {items.map((item) => (
@@ -292,17 +477,81 @@ export function InventoryProcurementPage() {
                   onChange={(event) => setMovementReference(event.target.value)}
                 />
               </label>
+              {selectedBalance?.requires_batch && (
+                movementType === "receipt" || (movementType === "adjustment" && parsedQuantity > 0) ? (
+                  <label className="grid gap-1 text-sm">
+                    New batch number
+                    <input
+                      aria-label="Batch number"
+                      className="rounded border px-3 py-2"
+                      maxLength={80}
+                      required
+                      value={movementBatchNumber}
+                      onChange={(event) => setMovementBatchNumber(event.target.value)}
+                    />
+                  </label>
+                ) : (
+                  <label className="grid gap-1 text-sm">
+                    Batch to issue
+                    <select
+                      aria-label="Batch to issue"
+                      className="rounded border px-3 py-2"
+                      required
+                      value={movementBatchNumber}
+                      onChange={(event) => setMovementBatchNumber(event.target.value)}
+                    >
+                      <option value="">Select a batch</option>
+                      {batches.filter((batch) => batch.inventory_item_id === movementItemId && batch.quantity_on_hand > 0).map((batch) => (
+                        <option key={batch.id} value={batch.batch_number}>
+                          {batch.batch_number} — {batch.quantity_on_hand} available{batch.expiry_date ? ` — expires ${batch.expiry_date}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )
+              )}
+              {selectedBalance?.requires_expiry_date &&
+                (movementType === "receipt" || (movementType === "adjustment" && parsedQuantity > 0)) && (
+                  <label className="grid gap-1 text-sm">
+                    Expiry date
+                    <input
+                      aria-label="Batch expiry date"
+                      className="rounded border px-3 py-2"
+                      type="date"
+                      min={new Date().toISOString().slice(0, 10)}
+                      required
+                      value={movementExpiryDate}
+                      onChange={(event) => setMovementExpiryDate(event.target.value)}
+                    />
+                  </label>
+                )}
+              {(movementType === "receipt" || (movementType === "adjustment" && parsedQuantity > 0)) && (
+                <label className="grid gap-1 text-sm">
+                  Unit cost KES (optional)
+                  <input
+                    aria-label="Unit cost KES"
+                    className="rounded border px-3 py-2"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={movementUnitCost}
+                    onChange={(event) => setMovementUnitCost(event.target.value)}
+                  />
+                </label>
+              )}
               <div className="md:col-span-3">
                 <Button
                   type="submit"
                   disabled={
+                    !selectedStoreId ||
                     !movementItemId ||
                     !movementQuantityValid ||
+                    !movementBatchValid ||
                     movementReason.trim().length < 3 ||
                     movementMutation.isPending
                   }
                 >
-                  Submit stock movement for approval
+                  Submit movement for approval
                 </Button>
               </div>
             </form>
@@ -324,11 +573,87 @@ export function InventoryProcurementPage() {
           </CardContent>
         </Card>
 
-        {itemsQuery.isLoading ? <LoadingState /> : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Store Item Controls</CardTitle>
+            <p className="text-sm text-slate-500">Configure batch/expiry tracking for an item and maintain this store's reorder threshold.</p>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <form
+                className="grid gap-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setFeedback(null);
+                  trackingMutation.mutate();
+                }}
+              >
+                <label className="grid gap-1 text-sm">
+                  Item tracking settings
+                  <select
+                    aria-label="Item tracking settings"
+                    className="rounded border px-3 py-2"
+                    required
+                    value={configItemId}
+                    onChange={(event) => {
+                      const id = event.target.value;
+                      const balance = balances.find((item) => item.inventory_item_id === id);
+                      setConfigItemId(id);
+                      setConfigRequiresBatch(balance?.requires_batch ?? false);
+                      setConfigRequiresExpiry(balance?.requires_expiry_date ?? false);
+                      setConfigReorderLevel(balance ? String(balance.reorder_level) : "");
+                    }}
+                  >
+                    <option value="">Select an item</option>
+                    {balances.map((item) => <option key={item.inventory_item_id} value={item.inventory_item_id}>{item.item_code} — {item.item_name}</option>)}
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={configRequiresBatch} onChange={(event) => setConfigRequiresBatch(event.target.checked)} />
+                  Track batches
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={configRequiresExpiry} onChange={(event) => setConfigRequiresExpiry(event.target.checked)} />
+                  Require expiry date
+                </label>
+                <Button type="submit" disabled={!configItemId || (configRequiresExpiry && !configRequiresBatch) || trackingMutation.isPending}>
+                  Save tracking settings
+                </Button>
+              </form>
+              <form
+                className="grid content-start gap-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setFeedback(null);
+                  reorderMutation.mutate();
+                }}
+              >
+                <label className="grid gap-1 text-sm">
+                  Store reorder level{selectedConfigBalance ? ` (${selectedConfigBalance.unit_of_measure})` : ""}
+                  <input
+                    aria-label="Store reorder level"
+                    className="rounded border px-3 py-2"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={configReorderLevel}
+                    onChange={(event) => setConfigReorderLevel(event.target.value)}
+                  />
+                </label>
+                <Button type="submit" disabled={!selectedStoreId || !configItemId || !configReorderLevel || Number(configReorderLevel) < 0 || reorderMutation.isPending}>
+                  Save reorder level
+                </Button>
+              </form>
+            </div>
+          </CardContent>
+        </Card>
+
+        {itemsQuery.isLoading || balancesQuery.isLoading ? <LoadingState /> : (
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
-              <CardHeader><CardTitle>Stores & Workshop Assets</CardTitle></CardHeader>
-              <CardContent><DataTable data={items} columns={itemCols} exportFilename="inventory.csv" /></CardContent>
+              <CardHeader><CardTitle>Stock in {stores.find((store) => store.id === selectedStoreId)?.name ?? "Selected Store"}</CardTitle></CardHeader>
+              <CardContent><DataTable data={balances} columns={itemCols} exportFilename="inventory.csv" /></CardContent>
             </Card>
             <Card>
               <CardHeader><CardTitle>Purchase Requisitions</CardTitle></CardHeader>
@@ -336,6 +661,24 @@ export function InventoryProcurementPage() {
             </Card>
           </div>
         )}
+        <Card>
+          <CardHeader><CardTitle>Batch & Expiry Ledger</CardTitle></CardHeader>
+          <CardContent>
+            {batchesQuery.isLoading ? <LoadingState /> : (
+              <DataTable
+                data={batches}
+                columns={[
+                  { key: "code", header: "Item", render: (batch) => `${batch.item_code} — ${batch.item_name}` },
+                  { key: "batch", header: "Batch", render: (batch) => batch.batch_number },
+                  { key: "expiry", header: "Expiry", render: (batch) => batch.expiry_date ?? "Not tracked" },
+                  { key: "cost", header: "Unit cost", render: (batch) => batch.unit_cost_kes === null ? "—" : formatKes(Number(batch.unit_cost_kes)) },
+                  { key: "quantity", header: "Remaining", render: (batch) => batch.quantity_on_hand },
+                ]}
+                emptyMessage="No batch records in this store."
+              />
+            )}
+          </CardContent>
+        </Card>
         <DepartmentAssetApprovalCard />
         <ProcurementLifecycleWorkspace />
       </div>

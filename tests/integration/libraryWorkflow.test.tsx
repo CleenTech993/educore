@@ -5,24 +5,35 @@ import { useAuth } from "../../src/core/auth/AuthContext";
 import type { TenantMembership } from "../../src/core/tenancy/types";
 import { LibraryPage } from "../../src/modules/library/pages/LibraryPage";
 import {
-  addLibraryCopy,
   cancelLibraryReservation,
   checkoutLibraryCopy,
+  completeLibraryStocktake,
+  createLibraryBranch,
   createLibraryBook,
+  decideLibraryStocktake,
+  decideLibraryLoanRenewal,
   getLibrarySettings,
   listLibraryBooks,
+  listLibraryBranches,
   listLibraryCopies,
   listLibraryLoans,
   listLibraryReservations,
+  listLibraryStocktakes,
+  listLibraryStocktakeScans,
   listLibraryStudents,
+  listLibraryRenewalRequests,
   markLibraryFinePaid,
   reserveLibraryBook,
+  scanLibraryStocktakeCopy,
+  startLibraryStocktake,
+  registerLibraryCopies,
   returnLibraryCopy,
   updateLibraryCopyCondition,
   updateLibrarySettings,
   type LibraryBookRow,
   type LibraryCopyRow,
   type LibraryLoanRow,
+  type LibraryStocktakeRow,
   type LibraryStudentRow,
 } from "../../src/modules/library/services/libraryService";
 
@@ -31,18 +42,28 @@ vi.mock("../../src/core/auth/AuthContext", () => ({
 }));
 
 vi.mock("../../src/modules/library/services/libraryService", () => ({
-  addLibraryCopy: vi.fn(),
   cancelLibraryReservation: vi.fn(),
   checkoutLibraryCopy: vi.fn(),
+  completeLibraryStocktake: vi.fn(),
+  createLibraryBranch: vi.fn(),
   createLibraryBook: vi.fn(),
+  decideLibraryLoanRenewal: vi.fn(),
+  decideLibraryStocktake: vi.fn(),
   getLibrarySettings: vi.fn(),
   listLibraryBooks: vi.fn(),
+  listLibraryBranches: vi.fn(),
   listLibraryCopies: vi.fn(),
   listLibraryLoans: vi.fn(),
   listLibraryReservations: vi.fn(),
+  listLibraryStocktakes: vi.fn(),
+  listLibraryStocktakeScans: vi.fn(),
   listLibraryStudents: vi.fn(),
+  listLibraryRenewalRequests: vi.fn(),
   markLibraryFinePaid: vi.fn(),
   reserveLibraryBook: vi.fn(),
+  scanLibraryStocktakeCopy: vi.fn(),
+  startLibraryStocktake: vi.fn(),
+  registerLibraryCopies: vi.fn(),
   returnLibraryCopy: vi.fn(),
   updateLibraryCopyCondition: vi.fn(),
   updateLibrarySettings: vi.fn(),
@@ -96,8 +117,35 @@ const copy: LibraryCopyRow = {
   book_id: "book-1",
   title: book.title,
   barcode: "LIB-001",
+  accession_number: "LIB-2026-000001",
   status: "available",
+  condition: "good",
+  branch_id: "branch-1",
+  branch_name: "Main Library",
+  shelf_location: "A1",
+  rack_location: null,
+  classification_number: "621.3",
+  acquisition_date: "2026-01-01",
+  acquisition_method: "purchase",
+  acquisition_reference: null,
+  supplier_or_donor: null,
+  acquisition_price_kes: null,
+  funding_source: null,
+  department_relevance: [],
+  programme_relevance: [],
+  resource_category: null,
+  borrower_admission_number: null,
+  last_transaction_at: null,
+  last_verified_at: null,
   reserved_for_admission: null,
+};
+
+const branch = {
+  id: "branch-1",
+  branch_code: "MAIN",
+  name: "Main Library",
+  address: "",
+  is_active: true,
 };
 
 const student: LibraryStudentRow = {
@@ -162,16 +210,49 @@ describe("library catalogue and circulation", () => {
       reloadSession: vi.fn(),
     });
     vi.mocked(listLibraryBooks).mockResolvedValue([book]);
+    vi.mocked(listLibraryBranches).mockResolvedValue([branch]);
     vi.mocked(listLibraryCopies).mockResolvedValue([copy]);
     vi.mocked(listLibraryStudents).mockResolvedValue([student]);
     vi.mocked(listLibraryLoans).mockResolvedValue([]);
     vi.mocked(listLibraryReservations).mockResolvedValue([]);
+    vi.mocked(listLibraryStocktakes).mockResolvedValue([]);
+    vi.mocked(listLibraryStocktakeScans).mockResolvedValue([]);
+    vi.mocked(listLibraryRenewalRequests).mockResolvedValue([]);
     vi.mocked(getLibrarySettings).mockResolvedValue({
       standard_loan_days: 14,
       fine_per_day_kes: 10,
     });
     vi.mocked(createLibraryBook).mockResolvedValue("book-2");
-    vi.mocked(addLibraryCopy).mockResolvedValue("copy-2");
+    vi.mocked(createLibraryBranch).mockResolvedValue("branch-2");
+    vi.mocked(decideLibraryLoanRenewal).mockResolvedValue(undefined);
+    vi.mocked(decideLibraryStocktake).mockResolvedValue({
+      stocktake_id: "stocktake-1",
+      decision: "approved",
+      copies_marked_lost: 1,
+    });
+    vi.mocked(startLibraryStocktake).mockResolvedValue("stocktake-1");
+    vi.mocked(scanLibraryStocktakeCopy).mockResolvedValue({
+      result: "verified",
+      barcode: copy.barcode,
+      accession_number: copy.accession_number,
+      title: copy.title,
+    });
+    vi.mocked(completeLibraryStocktake).mockResolvedValue({
+      stocktake_id: "stocktake-1",
+      expected: 1,
+      verified: 1,
+      missing: 0,
+      damaged: 0,
+      unrecorded: 0,
+      misplaced: 0,
+      location_mismatches: 0,
+    });
+    vi.mocked(registerLibraryCopies).mockResolvedValue([{
+      id: "copy-2",
+      book_id: "book-1",
+      accession_number: "LIB-2026-000002",
+      barcode: "LIB-2026-000002",
+    }]);
     vi.mocked(checkoutLibraryCopy).mockResolvedValue("loan-2");
     vi.mocked(returnLibraryCopy).mockResolvedValue(undefined);
     vi.mocked(reserveLibraryBook).mockResolvedValue("reservation-1");
@@ -219,6 +300,93 @@ describe("library catalogue and circulation", () => {
     });
   });
 
+  it("registers multiple institutional copies with a unique accession sequence", async () => {
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Catalogue edition"), { target: { value: book.id } });
+    await waitFor(() => expect(screen.getAllByLabelText("Branch")[0]).toHaveValue(branch.id));
+    fireEvent.change(screen.getByLabelText("Number of copies"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Shelf"), { target: { value: "B-14" } });
+    fireEvent.click(screen.getByRole("button", { name: "Accession copies" }));
+
+    await waitFor(() => {
+      expect(registerLibraryCopies).toHaveBeenCalledWith("tenant-1", expect.objectContaining({
+        bookId: book.id,
+        count: 3,
+        branchId: branch.id,
+        shelfLocation: "B-14",
+      }));
+    });
+    expect(await screen.findByText("LIB-2026-000002")).toBeTruthy();
+    const barcode = await screen.findByRole("img", { name: "Barcode LIB-2026-000002" });
+    expect(barcode.querySelectorAll("rect").length).toBeGreaterThan(0);
+  });
+
+  it("verifies registered copies through a branch-scoped stocktake", async () => {
+    const activeStocktake: LibraryStocktakeRow = {
+      id: "stocktake-1",
+      branch_id: branch.id,
+      branch_name: branch.name,
+      title: "Annual library stocktake",
+      status: "in_progress",
+      started_at: "2026-12-01T10:00:00Z",
+      completed_at: null,
+      expected_count: 1,
+      verified_count: 0,
+      missing_count: 1,
+      damaged_count: 0,
+      unrecorded_count: 0,
+      misplaced_count: 0,
+      location_mismatch_count: 0,
+    };
+    vi.mocked(listLibraryStocktakes)
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([activeStocktake]);
+    renderPage();
+    await waitFor(() => expect(screen.getAllByLabelText("Branch")[0]).toHaveValue(branch.id));
+    fireEvent.click(screen.getByRole("button", { name: "Start stocktake" }));
+    fireEvent.change(await screen.findByLabelText("Scan or enter copy barcode"), {
+      target: { value: copy.barcode },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verify copy" }));
+
+    await waitFor(() => {
+      expect(startLibraryStocktake).toHaveBeenCalledWith("tenant-1", branch.id, expect.any(String));
+      expect(scanLibraryStocktakeCopy).toHaveBeenCalledWith("tenant-1", "stocktake-1", copy.barcode, "");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Complete and report" }));
+    await waitFor(() => expect(completeLibraryStocktake).toHaveBeenCalledWith("tenant-1", "stocktake-1"));
+  });
+
+  it("requires a separate review decision before reconciling missing copies", async () => {
+    vi.mocked(listLibraryStocktakes).mockResolvedValue([{
+      id: "stocktake-1",
+      branch_id: branch.id,
+      branch_name: branch.name,
+      title: "Annual library stocktake",
+      status: "pending_review",
+      started_at: "2026-12-01T10:00:00Z",
+      completed_at: "2026-12-02T10:00:00Z",
+      expected_count: 2,
+      verified_count: 1,
+      missing_count: 1,
+      damaged_count: 0,
+      unrecorded_count: 0,
+      misplaced_count: 0,
+      location_mismatch_count: 0,
+    }]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Approve and reconcile" }));
+
+    await waitFor(() => {
+      expect(decideLibraryStocktake).toHaveBeenCalledWith(
+        "tenant-1",
+        "stocktake-1",
+        "approved",
+        ""
+      );
+    });
+  });
+
   it("returns an active loan and calculates any overdue fine", async () => {
     vi.mocked(listLibraryLoans).mockResolvedValue([loan]);
     renderPage();
@@ -251,9 +419,8 @@ describe("library catalogue and circulation", () => {
   it("places a reservation in the title queue", async () => {
     renderPage();
     const studentSelects = await screen.findAllByLabelText("Student");
-    const titleSelects = screen.getAllByLabelText("Catalogue title");
     fireEvent.change(studentSelects[1], { target: { value: student.student_id } });
-    fireEvent.change(titleSelects[1], { target: { value: book.id } });
+    fireEvent.change(screen.getByLabelText("Catalogue title"), { target: { value: book.id } });
     fireEvent.click(screen.getByRole("button", { name: "Reserve" }));
 
     await waitFor(() => {

@@ -27,7 +27,9 @@ import {
   Package,
   Search,
   Shield,
+  Sprout,
   Sun,
+  Trophy,
   UserCheck,
   Users,
   Wallet,
@@ -36,7 +38,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../core/auth/AuthContext";
 import type { ModuleCode } from "../../core/tenancy/types";
-import type { PermissionCode } from "../../core/permissions/permissions";
+import { MODULE_METADATA, type PermissionCode } from "../../core/permissions/permissions";
 import { Button, Input, Select } from "../components/ui";
 import { cn } from "../utilities/cn";
 
@@ -46,6 +48,7 @@ interface NavItem {
   moduleCode: ModuleCode;
   icon: React.ReactNode;
   requiredPermission?: PermissionCode | PermissionCode[];
+  requiredRoleCodes?: string[];
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -80,23 +83,34 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/app/finance", label: "Finance & M-Pesa", moduleCode: "finance", icon: <Wallet className="h-4 w-4" /> },
   { to: "/app/hr", label: "HR & Payroll", moduleCode: "hr", icon: <Briefcase className="h-4 w-4" /> },
   { to: "/app/reports", label: "Reports & Analytics", moduleCode: "reports", icon: <BarChart3 className="h-4 w-4" /> },
-  { to: "/app/workflows", label: "Approvals & Workflows", moduleCode: "institutions", icon: <GitBranch className="h-4 w-4" /> },
+  { to: "/app/workflows", label: "Approvals & Workflows", moduleCode: "institutions", icon: <GitBranch className="h-4 w-4" />, requiredPermission: "institution.workflows.manage" },
   { to: "/app/communication", label: "Communication", moduleCode: "communication", icon: <Bell className="h-4 w-4" /> },
   { to: "/app/welfare", label: "Welfare & Discipline", moduleCode: "welfare", icon: <HeartHandshake className="h-4 w-4" /> },
   { to: "/app/library", label: "Library", moduleCode: "library", icon: <FileText className="h-4 w-4" /> },
   { to: "/app/hostel", label: "Accommodation", moduleCode: "hostel", icon: <Home className="h-4 w-4" /> },
   { to: "/app/attachment", label: "Industrial Attachment", moduleCode: "attachment", icon: <Briefcase className="h-4 w-4" /> },
   { to: "/app/graduation", label: "Graduation & Alumni", moduleCode: "graduation", icon: <GraduationCap className="h-4 w-4" /> },
-  { to: "/app/student-portal", label: "Student Portal", moduleCode: "student-portal", icon: <CreditCard className="h-4 w-4" /> },
-  { to: "/app/trainer-portal", label: "Trainer Portal", moduleCode: "trainer-portal", icon: <BookOpen className="h-4 w-4" /> },
-  { to: "/app/guardian-portal", label: "Guardian Portal", moduleCode: "guardian-portal", icon: <Users className="h-4 w-4" /> },
+  { to: "/app/student-portal", label: "Student Portal", moduleCode: "student-portal", icon: <CreditCard className="h-4 w-4" />, requiredRoleCodes: ["student"] },
+  { to: "/app/trainer-portal", label: "Trainer Portal", moduleCode: "trainer-portal", icon: <BookOpen className="h-4 w-4" />, requiredPermission: ["cbet.assess", "attendance.mark"], requiredRoleCodes: ["trainer"] },
+  { to: "/app/guardian-portal", label: "Guardian Portal", moduleCode: "guardian-portal", icon: <Users className="h-4 w-4" />, requiredRoleCodes: ["guardian"] },
   { to: "/app/inventory", label: "Procurement & Stores", moduleCode: "inventory", icon: <Package className="h-4 w-4" /> },
-  { to: "/app/facilities", label: "Facilities & Maintenance", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" /> },
-  { to: "/app/transport", label: "Transport", moduleCode: "institutions", icon: <Bus className="h-4 w-4" /> },
-  { to: "/app/ict", label: "ICT & Helpdesk", moduleCode: "institutions", icon: <LifeBuoy className="h-4 w-4" /> },
-  { to: "/app/staff", label: "Staff & Roles", moduleCode: "institutions", icon: <Users className="h-4 w-4" /> },
-  { to: "/app/institution", label: "Institution Setup", moduleCode: "institutions", icon: <Building2 className="h-4 w-4" /> },
-  { to: "/app/departments", label: "Departments", moduleCode: "institutions", icon: <Network className="h-4 w-4" />, requiredPermission: ["departments.view", "departments.manage_reports"] },
+  { to: "/app/kitchen", label: "Kitchen & Catering", moduleCode: "kitchen", icon: <Package className="h-4 w-4" />, requiredPermission: ["kitchen.view", "kitchen.manage"] },
+  { to: "/app/cleaning", label: "Cleaning & Sanitation", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" />, requiredPermission: "cleaning.manage" },
+  { to: "/app/laundry", label: "Laundry Operations", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" />, requiredPermission: "laundry.manage" },
+  { to: "/app/security", label: "Security Operations", moduleCode: "institutions", icon: <Shield className="h-4 w-4" />, requiredPermission: "security.operations.manage" },
+  { to: "/app/health", label: "Health Unit", moduleCode: "institutions", icon: <LifeBuoy className="h-4 w-4" />, requiredPermission: "health.records.manage" },
+  { to: "/app/events", label: "Events & Conferences", moduleCode: "events", icon: <CalendarClock className="h-4 w-4" />, requiredPermission: ["events.view", "events.proposals.submit", "events.proposals.approve", "events.venues.manage", "events.operations.manage"] },
+  { to: "/app/utilities", label: "Utilities", moduleCode: "utilities", icon: <Wallet className="h-4 w-4" />, requiredPermission: ["utilities.view", "utilities.manage", "utilities.readings.record"] },
+  { to: "/app/printing", label: "Printing & Reprographics", moduleCode: "printing", icon: <FileText className="h-4 w-4" />, requiredPermission: ["printing.view", "printing.jobs.manage", "printing.rates.manage"] },
+  { to: "/app/sports", label: "Sports & Recreation", moduleCode: "sports", icon: <Trophy className="h-4 w-4" />, requiredPermission: ["sports.view", "sports.manage"] },
+  { to: "/app/farm", label: "Institutional Farm", moduleCode: "farm", icon: <Sprout className="h-4 w-4" />, requiredPermission: ["farm.view", "farm.manage"] },
+  { to: "/app/support-services", label: "Support Service Registry", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" />, requiredPermission: "support_services.manage" },
+  { to: "/app/facilities", label: "Facilities & Maintenance", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" />, requiredPermission: "institution.structure.manage" },
+  { to: "/app/transport", label: "Transport", moduleCode: "institutions", icon: <Bus className="h-4 w-4" />, requiredPermission: "institution.structure.manage" },
+  { to: "/app/ict", label: "ICT & Helpdesk", moduleCode: "institutions", icon: <LifeBuoy className="h-4 w-4" />, requiredPermission: "institution.structure.manage" },
+  { to: "/app/staff", label: "Staff & Roles", moduleCode: "institutions", icon: <Users className="h-4 w-4" />, requiredPermission: ["rbac.members.manage", "rbac.roles.manage"] },
+  { to: "/app/institution", label: "Institution Setup", moduleCode: "institutions", icon: <Building2 className="h-4 w-4" />, requiredPermission: ["institution.settings.update", "institution.structure.manage"] },
+  { to: "/app/departments", label: "Departments", moduleCode: "institutions", icon: <Network className="h-4 w-4" />, requiredPermission: ["departments.view", "departments.manage_reports", "institution.structure.manage"] },
 ];
 
 export function AppShell() {
@@ -117,12 +131,18 @@ export function AppShell() {
       if (item.moduleCode !== "institutions" && !moduleActive(item.moduleCode)) return false;
       const requiredPermissions = item.requiredPermission
         ? Array.isArray(item.requiredPermission) ? item.requiredPermission : [item.requiredPermission]
-        : [];
-      if (requiredPermissions.length && !requiredPermissions.some((permission) => can(permission)) && !can("institution.structure.manage")) return false;
+        : MODULE_METADATA[item.moduleCode].requiredPermissions;
+      const roleCodes = new Set([
+        session?.activeMembership?.roleCode,
+        ...(session?.activeMembership?.roleCodes ?? []),
+      ]);
+      const hasPermission = requiredPermissions.some((permission) => can(permission));
+      const hasRole = item.requiredRoleCodes?.some((roleCode) => roleCodes.has(roleCode)) ?? false;
+      if (item.to !== "/app/dashboard" && !hasPermission && !hasRole) return false;
       if (!q) return true;
       return item.label.toLowerCase().includes(q);
     });
-  }, [can, globalSearch, hasActiveInstitutionMembership, moduleActive]);
+  }, [can, globalSearch, hasActiveInstitutionMembership, moduleActive, session?.activeMembership]);
 
   const toggleTheme = () => {
     const next = !darkMode;

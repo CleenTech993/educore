@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "../core/auth/AuthContext";
@@ -38,6 +39,19 @@ import { StudentPortalPage } from "../modules/student-portal/pages/StudentPortal
 import { TrainerPortalPage } from "../modules/trainer-portal/pages/TrainerPortalPage";
 import { GuardianPortalPage } from "../modules/guardian-portal/pages/GuardianPortalPage";
 import { LeadershipWorkspacePage } from "../modules/institutions/pages/LeadershipWorkspacePage";
+import { KitchenOperationsPage } from "../modules/kitchen/pages/KitchenOperationsPage";
+import { CleaningSanitationPage } from "../modules/cleaning/pages/CleaningSanitationPage";
+import { LaundryOperationsPage } from "../modules/cleaning/pages/LaundryOperationsPage";
+import { SecurityOperationsPage } from "../modules/institutions/pages/SecurityOperationsPage";
+import { HealthUnitPage } from "../modules/institutions/pages/HealthUnitPage";
+import { EventsOperationsPage } from "../modules/events/pages/EventsOperationsPage";
+import { UtilitiesOperationsPage } from "../modules/utilities/pages/UtilitiesOperationsPage";
+import { PrintingOperationsPage } from "../modules/printing/pages/PrintingOperationsPage";
+import { SportsRecreationPage } from "../modules/support-operations/pages/SportsRecreationPage";
+import { InstitutionalFarmPage } from "../modules/support-operations/pages/InstitutionalFarmPage";
+import { SupportServiceRegistryPage } from "../modules/support-operations/pages/SupportServiceRegistryPage";
+import type { ModuleCode } from "../core/tenancy/types";
+import type { PermissionCode } from "../core/permissions/permissions";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -47,6 +61,26 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+function SupportServiceRoute({
+  moduleCode,
+  permissions,
+  managePermissions,
+  children,
+}: {
+  moduleCode: ModuleCode;
+  permissions: PermissionCode[];
+  managePermissions: PermissionCode[];
+  children: (props: { tenantId: string; canManage: boolean }) => ReactNode;
+}) {
+  const { session, can, moduleActive } = useAuth();
+  const canManage = managePermissions.some((permission) => can(permission));
+  const canView = permissions.some((permission) => can(permission));
+  if (!moduleActive(moduleCode) || (!canView && !canManage)) {
+    return <p role="alert" className="p-6 text-sm text-red-700">This support service is unavailable for your role or institution plan.</p>;
+  }
+  return <>{children({ tenantId: session?.activeTenantId ?? "", canManage })}</>;
+}
 
 function InstitutionHomeRedirect() {
   const { can } = useAuth();
@@ -135,6 +169,85 @@ export function App() {
               <Route path="attendance" element={<AttendancePage />} />
               <Route path="hostel" element={<AccommodationPage />} />
               <Route path="library" element={<LibraryPage />} />
+              <Route path="kitchen" element={
+                <SupportServiceRoute moduleCode="kitchen" permissions={["kitchen.view", "kitchen.manage"]} managePermissions={["kitchen.manage"]}>
+                  {(props) => <KitchenOperationsPage {...props} />}
+                </SupportServiceRoute>
+              } />
+              <Route path="cleaning" element={
+                <SupportServiceRoute moduleCode="institutions" permissions={["cleaning.manage"]} managePermissions={["cleaning.manage"]}>
+                  {(props) => <CleaningSanitationPage {...props} />}
+                </SupportServiceRoute>
+              } />
+              <Route path="laundry" element={
+                <SupportServiceRoute moduleCode="institutions" permissions={["laundry.manage"]} managePermissions={["laundry.manage"]}>
+                  {(props) => <LaundryOperationsPage {...props} />}
+                </SupportServiceRoute>
+              } />
+              <Route path="security" element={
+                <SupportServiceRoute moduleCode="institutions" permissions={["security.operations.manage"]} managePermissions={["security.operations.manage"]}>
+                  {(props) => <SecurityOperationsPage {...props} />}
+                </SupportServiceRoute>
+              } />
+              <Route path="health" element={
+                <SupportServiceRoute moduleCode="institutions" permissions={["health.records.manage"]} managePermissions={["health.records.manage"]}>
+                  {(props) => <HealthUnitPage {...props} />}
+                </SupportServiceRoute>
+              } />
+              <Route path="events" element={
+                <SupportServiceRoute
+                  moduleCode="events"
+                  permissions={["events.view", "events.proposals.submit", "events.proposals.approve", "events.venues.manage", "events.operations.manage"]}
+                  managePermissions={["events.proposals.submit", "events.proposals.approve", "events.venues.manage", "events.operations.manage"]}
+                >
+                  {(props) => <EventsOperationsPage {...props} />}
+                </SupportServiceRoute>
+              } />
+              <Route path="utilities" element={
+                <SupportServiceRoute
+                  moduleCode="utilities"
+                  permissions={["utilities.view", "utilities.manage", "utilities.readings.record"]}
+                  managePermissions={["utilities.manage", "utilities.readings.record"]}
+                >
+                  {(props) => <UtilitiesOperationsPage {...props} />}
+                </SupportServiceRoute>
+              } />
+              <Route path="printing" element={
+                <SupportServiceRoute
+                  moduleCode="printing"
+                  permissions={["printing.view", "printing.jobs.manage", "printing.rates.manage"]}
+                  managePermissions={["printing.jobs.manage", "printing.rates.manage"]}
+                >
+                  {(props) => <PrintingOperationsPage {...props} />}
+                </SupportServiceRoute>
+              } />
+              <Route path="sports" element={
+                <SupportServiceRoute
+                  moduleCode="sports"
+                  permissions={["sports.view", "sports.manage"]}
+                  managePermissions={["sports.manage"]}
+                >
+                  {(props) => <SportsRecreationPage {...props} />}
+                </SupportServiceRoute>
+              } />
+              <Route path="farm" element={
+                <SupportServiceRoute
+                  moduleCode="farm"
+                  permissions={["farm.view", "farm.manage"]}
+                  managePermissions={["farm.manage"]}
+                >
+                  {(props) => <InstitutionalFarmPage {...props} />}
+                </SupportServiceRoute>
+              } />
+              <Route path="support-services" element={
+                <SupportServiceRoute
+                  moduleCode="institutions"
+                  permissions={["support_services.manage"]}
+                  managePermissions={["support_services.manage"]}
+                >
+                  {(props) => <SupportServiceRegistryPage {...props} />}
+                </SupportServiceRoute>
+              } />
               <Route path="attachment" element={<AttachmentPage />} />
               <Route path="inventory" element={<InventoryProcurementPage />} />
               <Route path="welfare" element={<WelfarePage />} />

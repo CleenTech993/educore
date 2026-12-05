@@ -75,8 +75,35 @@ export type PermissionCode =
   | "attendance.mark"
   | "hostel.manage"
   | "library.manage"
+  | "library.metadata.search"
+  | "library.metadata.import"
   | "attachment.manage"
   | "inventory.manage"
+  | "kitchen.view"
+  | "kitchen.manage"
+  | "events.view"
+  | "events.proposals.submit"
+  | "events.proposals.approve"
+  | "events.venues.manage"
+  | "events.operations.manage"
+  | "events.reports.view"
+  | "utilities.view"
+  | "utilities.manage"
+  | "utilities.readings.record"
+  | "utilities.reports.view"
+  | "printing.view"
+  | "printing.jobs.manage"
+  | "printing.rates.manage"
+  | "printing.reports.view"
+  | "sports.view"
+  | "sports.manage"
+  | "farm.view"
+  | "farm.manage"
+  | "support_services.manage"
+  | "cleaning.manage"
+  | "laundry.manage"
+  | "security.operations.manage"
+  | "health.records.manage"
   | "welfare.confidential.manage"
   | "communication.manage"
   | "graduation.manage"
@@ -306,7 +333,7 @@ export const INSTITUTION_ROLE_TEMPLATES: Record<string, RoleTemplate> = {
     code: "librarian",
     name: "Librarian",
     hierarchyLevel: 50,
-    permissions: ["students.read", "library.manage"],
+    permissions: ["students.read", "library.manage", "library.metadata.search", "library.metadata.import"],
     dashboardRoute: "/app/library",
   },
   hostel_manager: {
@@ -329,6 +356,89 @@ export const INSTITUTION_ROLE_TEMPLATES: Record<string, RoleTemplate> = {
     hierarchyLevel: 50,
     permissions: ["inventory.manage"],
     dashboardRoute: "/app/inventory",
+  },
+  kitchen_manager: {
+    code: "kitchen_manager",
+    name: "Kitchen & Catering Manager",
+    hierarchyLevel: 50,
+    permissions: ["kitchen.view", "kitchen.manage", "inventory.manage"],
+    dashboardRoute: "/app/kitchen",
+  },
+  cleaning_supervisor: {
+    code: "cleaning_supervisor",
+    name: "Cleaning Supervisor",
+    hierarchyLevel: 45,
+    permissions: ["cleaning.manage"],
+    dashboardRoute: "/app/cleaning",
+  },
+  laundry_manager: {
+    code: "laundry_manager",
+    name: "Laundry Manager",
+    hierarchyLevel: 45,
+    permissions: ["laundry.manage"],
+    dashboardRoute: "/app/laundry",
+  },
+  security_officer: {
+    code: "security_officer",
+    name: "Security Operations Officer",
+    hierarchyLevel: 45,
+    permissions: ["security.operations.manage"],
+    dashboardRoute: "/app/security",
+  },
+  health_unit_officer: {
+    code: "health_unit_officer",
+    name: "Health Unit Officer",
+    hierarchyLevel: 45,
+    permissions: ["health.records.manage"],
+    dashboardRoute: "/app/health",
+  },
+  events_coordinator: {
+    code: "events_coordinator",
+    name: "Events & Conference Coordinator",
+    hierarchyLevel: 55,
+    permissions: [
+      "events.view",
+      "events.proposals.submit",
+      "events.venues.manage",
+      "events.operations.manage",
+      "events.reports.view",
+    ],
+    dashboardRoute: "/app/events",
+  },
+  utilities_manager: {
+    code: "utilities_manager",
+    name: "Utilities Manager",
+    hierarchyLevel: 55,
+    permissions: ["utilities.view", "utilities.manage", "utilities.readings.record", "utilities.reports.view"],
+    dashboardRoute: "/app/utilities",
+  },
+  printing_officer: {
+    code: "printing_officer",
+    name: "Printing & Reprographics Officer",
+    hierarchyLevel: 50,
+    permissions: ["printing.view", "printing.jobs.manage", "printing.reports.view"],
+    dashboardRoute: "/app/printing",
+  },
+  sports_coordinator: {
+    code: "sports_coordinator",
+    name: "Sports & Recreation Coordinator",
+    hierarchyLevel: 45,
+    permissions: ["sports.view", "sports.manage"],
+    dashboardRoute: "/app/sports",
+  },
+  farm_manager: {
+    code: "farm_manager",
+    name: "Institutional Farm Manager",
+    hierarchyLevel: 45,
+    permissions: ["farm.view", "farm.manage", "inventory.manage"],
+    dashboardRoute: "/app/farm",
+  },
+  support_services_admin: {
+    code: "support_services_admin",
+    name: "Support Services Administrator",
+    hierarchyLevel: 60,
+    permissions: ["support_services.manage"],
+    dashboardRoute: "/app/support-services",
   },
   welfare_officer: {
     code: "welfare_officer",
@@ -396,6 +506,12 @@ export const MODULE_METADATA: Record<ModuleCode, { label: string; requiredPermis
   attachment: { label: "Industrial Attachment", requiredPermissions: ["attachment.manage"] },
   inventory: { label: "Inventory", requiredPermissions: ["inventory.manage"] },
   procurement: { label: "Procurement", requiredPermissions: ["inventory.manage"] },
+  kitchen: { label: "Kitchen & Catering", requiredPermissions: ["kitchen.view", "kitchen.manage"] },
+  events: { label: "Events & Conference", requiredPermissions: ["events.view", "events.proposals.submit"] },
+  utilities: { label: "Utilities", requiredPermissions: ["utilities.view", "utilities.manage", "utilities.readings.record"] },
+  printing: { label: "Printing & Reprographics", requiredPermissions: ["printing.view", "printing.jobs.manage"] },
+  sports: { label: "Sports & Recreation", requiredPermissions: ["sports.view", "sports.manage"] },
+  farm: { label: "Institutional Farm", requiredPermissions: ["farm.view", "farm.manage"] },
   welfare: { label: "Welfare & Discipline", requiredPermissions: ["welfare.confidential.manage"] },
   communication: { label: "Communication", requiredPermissions: ["communication.manage"] },
   graduation: { label: "Graduation", requiredPermissions: ["graduation.manage"] },

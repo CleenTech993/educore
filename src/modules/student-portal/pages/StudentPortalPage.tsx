@@ -11,6 +11,7 @@ import { initiateMpesaStkPush } from "../../finance/services/financeService";
 import type { MpesaPaymentMethod } from "../../institutions/services/mpesaConfigService";
 import { fetchStudentPortalBundle, submitStudentAssignment } from "../services/studentPortalService";
 import { createStudentLifecycleRequest, type StudentLifecycleRequestType } from "../../students/services/studentsService";
+import { StudentLibraryPanel } from "../../library/components/StudentLibraryPanel";
 
 export function StudentPortalPage() {
   const { session } = useAuth();
@@ -118,6 +119,8 @@ export function StudentPortalPage() {
             <KpiCard title="Attendance" value={`${data.attendanceRatePct}%`} subtitle="Minimum required: 75%" icon={<CheckSquare className="h-4 w-4" />} />
             <KpiCard title="Published Results" value={data.publishedResults.length} subtitle="Verified units" />
           </div>
+
+          <StudentLibraryPanel tenantId={tenantId} />
 
           <Card>
             <CardHeader>
