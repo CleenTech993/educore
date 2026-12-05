@@ -62,6 +62,33 @@ describe("role permission checks", () => {
     expect(hasPermission(institutionAdmin, "finance.read")).toBe(false);
   });
 
+  it("uses built-in staff role templates when no permission rows were hydrated", () => {
+    const registrar = {
+      ...membership,
+      roleCode: "registrar",
+      permissions: [],
+    };
+    const academicRegistrar = {
+      ...membership,
+      roleCode: "staff",
+      roleCodes: ["staff", "academic_registrar"],
+      permissions: [],
+    };
+
+    expect(hasPermission(registrar, "admissions.read")).toBe(true);
+    expect(hasPermission(academicRegistrar, "academics.configure")).toBe(true);
+    expect(hasPermission(academicRegistrar, "exams.results.read")).toBe(true);
+    expect(hasPermission(academicRegistrar, "finance.read")).toBe(false);
+  });
+
+  it("does not replace a non-empty explicit permission set with the role template", () => {
+    expect(hasPermission({
+      ...membership,
+      roleCode: "registrar",
+      permissions: ["reports.read"],
+    }, "admissions.read")).toBe(false);
+  });
+
   it("keeps institutional leadership roles explicitly scoped", () => {
     const principalPermissions = INSTITUTION_ROLE_TEMPLATES.principal.permissions;
     const academicDeputyPermissions = INSTITUTION_ROLE_TEMPLATES.deputy_principal_academics.permissions;

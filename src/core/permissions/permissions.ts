@@ -482,8 +482,20 @@ export const INSTITUTION_ROLE_TEMPLATES: Record<string, RoleTemplate> = {
 export function hasPermission(membership: TenantMembership | null, permission: PermissionCode): boolean {
   if (!membership || membership.status !== "active") return false;
   if (membership.permissions.includes(permission)) return true;
-  return membership.roleCode === "institution_administrator"
-    && INSTITUTION_ROLE_TEMPLATES.institution_administrator.permissions.includes(permission);
+
+  if (
+    membership.roleCode === "institution_administrator"
+    && INSTITUTION_ROLE_TEMPLATES.institution_administrator.permissions.includes(permission)
+  ) {
+    return true;
+  }
+
+  if (membership.permissions.length > 0) return false;
+
+  const roleCodes = new Set([membership.roleCode, ...(membership.roleCodes ?? [])]);
+  return [...roleCodes].some((roleCode) =>
+    INSTITUTION_ROLE_TEMPLATES[roleCode]?.permissions.includes(permission) ?? false
+  );
 }
 
 export function assertPermission(
