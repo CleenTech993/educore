@@ -1,59 +1,149 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "../core/auth/AuthContext";
 import { LoginPage } from "../core/auth/LoginPage";
 import { ProtectedRoute } from "../core/auth/ProtectedRoute";
+import { LoadingState } from "../shared/components/PageStates";
 import { AppShell } from "../shared/layouts/AppShell";
 
 import { LandingPage } from "../modules/platform/pages/LandingPage";
-import { PlatformDashboardPage } from "../modules/platform/pages/PlatformDashboardPage";
-import { InstitutionDashboardPage } from "../modules/institutions/pages/InstitutionDashboardPage";
-import { InstitutionSetupPage } from "../modules/institutions/pages/InstitutionSetupPage";
-import { DepartmentsPage } from "../modules/departments/pages/DepartmentsPage";
-import { FacilitiesMaintenancePage } from "../modules/institutions/pages/FacilitiesMaintenancePage";
-import { TransportPage } from "../modules/institutions/pages/TransportPage";
-import { IctHelpdeskPage } from "../modules/institutions/pages/IctHelpdeskPage";
-import { StaffManagementPage } from "../modules/institutions/pages/StaffManagementPage";
-import { InstitutionAuditLogsPage } from "../modules/institutions/pages/InstitutionAuditLogsPage";
-import { InstitutionAdminDashboardPage } from "../modules/institutions/pages/InstitutionAdminDashboardPage";
-import { InstitutionWorkflowsPage } from "../modules/institutions/pages/InstitutionWorkflowsPage";
 import { InstitutionWebsitePage } from "../modules/institutions/pages/InstitutionWebsitePage";
-import { AdmissionsPage } from "../modules/admissions/pages/AdmissionsPage";
-import { PublicAdmissionPortalPage } from "../modules/admissions/pages/PublicAdmissionPortalPage";
-import { StudentsPage } from "../modules/students/pages/StudentsPage";
-import { AcademicsPage } from "../modules/academics/pages/AcademicsPage";
-import { CbetPage } from "../modules/cbet/pages/CbetPage";
-import { ExaminationsPage } from "../modules/examinations/pages/ExaminationsPage";
-import { FinancePage } from "../modules/finance/pages/FinancePage";
-import { HrPage } from "../modules/hr/pages/HrPage";
-import { TimetablePage } from "../modules/timetable/pages/TimetablePage";
-import { AttendancePage } from "../modules/attendance/pages/AttendancePage";
-import { AccommodationPage } from "../modules/accommodation/pages/AccommodationPage";
-import { LibraryPage } from "../modules/library/pages/LibraryPage";
-import { AttachmentPage } from "../modules/attachment/pages/AttachmentPage";
-import { InventoryProcurementPage } from "../modules/inventory/pages/InventoryProcurementPage";
-import { WelfarePage } from "../modules/welfare/pages/WelfarePage";
-import { CommunicationPage } from "../modules/communication/pages/CommunicationPage";
-import { GraduationAlumniPage } from "../modules/graduation/pages/GraduationAlumniPage";
-import { ReportsPage } from "../modules/reports/pages/ReportsPage";
-import { StudentPortalPage } from "../modules/student-portal/pages/StudentPortalPage";
-import { TrainerPortalPage } from "../modules/trainer-portal/pages/TrainerPortalPage";
-import { GuardianPortalPage } from "../modules/guardian-portal/pages/GuardianPortalPage";
-import { LeadershipWorkspacePage } from "../modules/institutions/pages/LeadershipWorkspacePage";
-import { KitchenOperationsPage } from "../modules/kitchen/pages/KitchenOperationsPage";
-import { CleaningSanitationPage } from "../modules/cleaning/pages/CleaningSanitationPage";
-import { LaundryOperationsPage } from "../modules/cleaning/pages/LaundryOperationsPage";
-import { SecurityOperationsPage } from "../modules/institutions/pages/SecurityOperationsPage";
-import { HealthUnitPage } from "../modules/institutions/pages/HealthUnitPage";
-import { EventsOperationsPage } from "../modules/events/pages/EventsOperationsPage";
-import { UtilitiesOperationsPage } from "../modules/utilities/pages/UtilitiesOperationsPage";
-import { PrintingOperationsPage } from "../modules/printing/pages/PrintingOperationsPage";
-import { SportsRecreationPage } from "../modules/support-operations/pages/SportsRecreationPage";
-import { InstitutionalFarmPage } from "../modules/support-operations/pages/InstitutionalFarmPage";
-import { SupportServiceRegistryPage } from "../modules/support-operations/pages/SupportServiceRegistryPage";
 import type { ModuleCode } from "../core/tenancy/types";
 import type { PermissionCode } from "../core/permissions/permissions";
+
+const PlatformDashboardPage = lazy(() =>
+  import("../modules/platform/pages/PlatformDashboardPage").then((m) => ({ default: m.PlatformDashboardPage }))
+);
+const InstitutionDashboardPage = lazy(() =>
+  import("../modules/institutions/pages/InstitutionDashboardPage").then((m) => ({ default: m.InstitutionDashboardPage }))
+);
+const InstitutionSetupPage = lazy(() =>
+  import("../modules/institutions/pages/InstitutionSetupPage").then((m) => ({ default: m.InstitutionSetupPage }))
+);
+const DepartmentsPage = lazy(() =>
+  import("../modules/departments/pages/DepartmentsPage").then((m) => ({ default: m.DepartmentsPage }))
+);
+const FacilitiesMaintenancePage = lazy(() =>
+  import("../modules/institutions/pages/FacilitiesMaintenancePage").then((m) => ({ default: m.FacilitiesMaintenancePage }))
+);
+const TransportPage = lazy(() =>
+  import("../modules/institutions/pages/TransportPage").then((m) => ({ default: m.TransportPage }))
+);
+const IctHelpdeskPage = lazy(() =>
+  import("../modules/institutions/pages/IctHelpdeskPage").then((m) => ({ default: m.IctHelpdeskPage }))
+);
+const StaffManagementPage = lazy(() =>
+  import("../modules/institutions/pages/StaffManagementPage").then((m) => ({ default: m.StaffManagementPage }))
+);
+const InstitutionAuditLogsPage = lazy(() =>
+  import("../modules/institutions/pages/InstitutionAuditLogsPage").then((m) => ({ default: m.InstitutionAuditLogsPage }))
+);
+const InstitutionAdminDashboardPage = lazy(() =>
+  import("../modules/institutions/pages/InstitutionAdminDashboardPage").then((m) => ({ default: m.InstitutionAdminDashboardPage }))
+);
+const InstitutionWorkflowsPage = lazy(() =>
+  import("../modules/institutions/pages/InstitutionWorkflowsPage").then((m) => ({ default: m.InstitutionWorkflowsPage }))
+);
+const AdmissionsPage = lazy(() =>
+  import("../modules/admissions/pages/AdmissionsPage").then((m) => ({ default: m.AdmissionsPage }))
+);
+const PublicAdmissionPortalPage = lazy(() =>
+  import("../modules/admissions/pages/PublicAdmissionPortalPage").then((m) => ({ default: m.PublicAdmissionPortalPage }))
+);
+const StudentsPage = lazy(() =>
+  import("../modules/students/pages/StudentsPage").then((m) => ({ default: m.StudentsPage }))
+);
+const AcademicsPage = lazy(() =>
+  import("../modules/academics/pages/AcademicsPage").then((m) => ({ default: m.AcademicsPage }))
+);
+const CbetPage = lazy(() =>
+  import("../modules/cbet/pages/CbetPage").then((m) => ({ default: m.CbetPage }))
+);
+const ExaminationsPage = lazy(() =>
+  import("../modules/examinations/pages/ExaminationsPage").then((m) => ({ default: m.ExaminationsPage }))
+);
+const FinancePage = lazy(() =>
+  import("../modules/finance/pages/FinancePage").then((m) => ({ default: m.FinancePage }))
+);
+const HrPage = lazy(() =>
+  import("../modules/hr/pages/HrPage").then((m) => ({ default: m.HrPage }))
+);
+const TimetablePage = lazy(() =>
+  import("../modules/timetable/pages/TimetablePage").then((m) => ({ default: m.TimetablePage }))
+);
+const AttendancePage = lazy(() =>
+  import("../modules/attendance/pages/AttendancePage").then((m) => ({ default: m.AttendancePage }))
+);
+const AccommodationPage = lazy(() =>
+  import("../modules/accommodation/pages/AccommodationPage").then((m) => ({ default: m.AccommodationPage }))
+);
+const LibraryPage = lazy(() =>
+  import("../modules/library/pages/LibraryPage").then((m) => ({ default: m.LibraryPage }))
+);
+const AttachmentPage = lazy(() =>
+  import("../modules/attachment/pages/AttachmentPage").then((m) => ({ default: m.AttachmentPage }))
+);
+const InventoryProcurementPage = lazy(() =>
+  import("../modules/inventory/pages/InventoryProcurementPage").then((m) => ({ default: m.InventoryProcurementPage }))
+);
+const WelfarePage = lazy(() =>
+  import("../modules/welfare/pages/WelfarePage").then((m) => ({ default: m.WelfarePage }))
+);
+const CommunicationPage = lazy(() =>
+  import("../modules/communication/pages/CommunicationPage").then((m) => ({ default: m.CommunicationPage }))
+);
+const GraduationAlumniPage = lazy(() =>
+  import("../modules/graduation/pages/GraduationAlumniPage").then((m) => ({ default: m.GraduationAlumniPage }))
+);
+const ReportsPage = lazy(() =>
+  import("../modules/reports/pages/ReportsPage").then((m) => ({ default: m.ReportsPage }))
+);
+const StudentPortalPage = lazy(() =>
+  import("../modules/student-portal/pages/StudentPortalPage").then((m) => ({ default: m.StudentPortalPage }))
+);
+const TrainerPortalPage = lazy(() =>
+  import("../modules/trainer-portal/pages/TrainerPortalPage").then((m) => ({ default: m.TrainerPortalPage }))
+);
+const GuardianPortalPage = lazy(() =>
+  import("../modules/guardian-portal/pages/GuardianPortalPage").then((m) => ({ default: m.GuardianPortalPage }))
+);
+const LeadershipWorkspacePage = lazy(() =>
+  import("../modules/institutions/pages/LeadershipWorkspacePage").then((m) => ({ default: m.LeadershipWorkspacePage }))
+);
+const KitchenOperationsPage = lazy(() =>
+  import("../modules/kitchen/pages/KitchenOperationsPage").then((m) => ({ default: m.KitchenOperationsPage }))
+);
+const CleaningSanitationPage = lazy(() =>
+  import("../modules/cleaning/pages/CleaningSanitationPage").then((m) => ({ default: m.CleaningSanitationPage }))
+);
+const LaundryOperationsPage = lazy(() =>
+  import("../modules/cleaning/pages/LaundryOperationsPage").then((m) => ({ default: m.LaundryOperationsPage }))
+);
+const SecurityOperationsPage = lazy(() =>
+  import("../modules/institutions/pages/SecurityOperationsPage").then((m) => ({ default: m.SecurityOperationsPage }))
+);
+const HealthUnitPage = lazy(() =>
+  import("../modules/institutions/pages/HealthUnitPage").then((m) => ({ default: m.HealthUnitPage }))
+);
+const EventsOperationsPage = lazy(() =>
+  import("../modules/events/pages/EventsOperationsPage").then((m) => ({ default: m.EventsOperationsPage }))
+);
+const UtilitiesOperationsPage = lazy(() =>
+  import("../modules/utilities/pages/UtilitiesOperationsPage").then((m) => ({ default: m.UtilitiesOperationsPage }))
+);
+const PrintingOperationsPage = lazy(() =>
+  import("../modules/printing/pages/PrintingOperationsPage").then((m) => ({ default: m.PrintingOperationsPage }))
+);
+const SportsRecreationPage = lazy(() =>
+  import("../modules/support-operations/pages/SportsRecreationPage").then((m) => ({ default: m.SportsRecreationPage }))
+);
+const InstitutionalFarmPage = lazy(() =>
+  import("../modules/support-operations/pages/InstitutionalFarmPage").then((m) => ({ default: m.InstitutionalFarmPage }))
+);
+const SupportServiceRegistryPage = lazy(() =>
+  import("../modules/support-operations/pages/SupportServiceRegistryPage").then((m) => ({ default: m.SupportServiceRegistryPage }))
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -109,7 +199,8 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
-          <Routes>
+          <Suspense fallback={<div className="p-8"><LoadingState message="Loading module..." /></div>}>
+            <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage portalKind="general" />} />
             <Route path="/student-login" element={<LoginPage portalKind="student" />} />
@@ -265,7 +356,8 @@ export function App() {
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+            </Routes>
+          </Suspense>
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>

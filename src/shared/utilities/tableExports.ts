@@ -14,6 +14,7 @@ function downloadBlob(filename: string, blob: Blob): void {
 
 function escapeXml(value: string): string {
   return value
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -45,7 +46,7 @@ export function downloadExcelXml(
     const type = typeof value === "number" && Number.isFinite(value) ? "Number" : "String";
     return `<Cell><Data ss:Type="${type}">${escapeXml(cellValue(value))}</Data></Cell>`;
   };
-  const worksheetName = escapeXml(title.replace(/[\\/?*:\[\]]/g, " ").slice(0, 31) || "Report");
+  const worksheetName = escapeXml(title.replace(/[\\/?*:[\]]/g, " ").slice(0, 31) || "Report");
   const sheetRows = [
     `<Row>${headers.map((value) => column(value)).join("")}</Row>`,
     ...rows.map((row) => `<Row>${row.map((value) => column(value)).join("")}</Row>`),

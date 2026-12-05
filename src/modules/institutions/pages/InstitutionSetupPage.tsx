@@ -233,7 +233,13 @@ export function InstitutionSetupPage() {
     setPhysicalAddress(membership?.institution.physicalAddress ?? "");
     setContactEmail(membership?.institution.email ?? "");
     setContactPhone(membership?.institution.phone ?? "");
-  }, [membership?.institution.id]);
+  }, [
+    membership?.institution.id,
+    membership?.institution.postalAddress,
+    membership?.institution.physicalAddress,
+    membership?.institution.email,
+    membership?.institution.phone,
+  ]);
 
   const deptForm = useForm<z.infer<typeof deptSchema>>({ resolver: zodResolver(deptSchema) });
   const facForm = useForm<z.infer<typeof facilitySchema>>({ resolver: zodResolver(facilitySchema), defaultValues: { facility_type: "workshop", capacity: 30 } });

@@ -41,13 +41,20 @@ export interface InstitutionDashboardMetrics {
   totalCollectedKes: number;
   competentRatePct: number;
   monthlyCollections: Array<{ month: string; collected: number }>;
+  restrictedSections?: string[];
+}
+
+function isPermissionDeniedError(err: { code?: string; message?: string; status?: number } | null | undefined): boolean {
+  if (!err) return false;
+  const msg = (err.message ?? "").toLowerCase();
+  return err.code === "42501" || err.status === 401 || err.status === 403 || msg.includes("permission denied") || msg.includes("row-level security");
 }
 
 export async function fetchInstitutionDashboardMetrics(tenantId: string): Promise<InstitutionDashboardMetrics> {
   assertTenantContext(tenantId);
   const client = getSupabaseClient();
 
-  const [studentsRes, staffRes, progsRes, deptsRes, appsRes, invRes, payRes, cbetRes] = await Promise.all([
+  const results = await Promise.all([
     client.from("students").select("id, status").eq("tenant_id", tenantId),
     client.from("staff_profiles").select("id, status").eq("tenant_id", tenantId),
     client.from("programmes").select("id").eq("tenant_id", tenantId).eq("is_active", true),
@@ -57,6 +64,34 @@ export async function fetchInstitutionDashboardMetrics(tenantId: string): Promis
     client.from("student_payments").select("amount_kes, paid_at, is_reversed").eq("tenant_id", tenantId),
     client.from("cbet_learner_assessments").select("outcome").eq("tenant_id", tenantId),
   ]);
+
+  const sectionLabels = [
+    "Students",
+    "Staff",
+    "Programmes",
+    "Departments",
+    "Admissions",
+    "Student Invoices",
+    "Fee Payments",
+    "CBET Assessments",
+  ];
+
+  const restrictedSections: string[] = [];
+  for (let i = 0; i < results.length; i += 1) {
+    const err = results[i]?.error;
+    if (!err) continue;
+    if (isPermissionDeniedError(err as { code?: string; message?: string; status?: number })) {
+      restrictedSections.push(sectionLabels[i]);
+    } else {
+      throw new Error(`Unable to load ${sectionLabels[i].toLowerCase()} metrics: ${err.message}`);
+    }
+  }
+
+  if (restrictedSections.length === results.length) {
+    throw new Error("You do not have permission to view institutional dashboard metrics.");
+  }
+
+  const [studentsRes, staffRes, progsRes, deptsRes, appsRes, invRes, payRes, cbetRes] = results;
 
   const students = studentsRes.data ?? [];
   const staff = staffRes.data ?? [];
@@ -88,6 +123,7 @@ export async function fetchInstitutionDashboardMetrics(tenantId: string): Promis
     totalCollectedKes,
     competentRatePct,
     monthlyCollections: Array.from(byMonth.entries()).map(([month, collected]) => ({ month, collected })),
+    restrictedSections,
   };
 }
 

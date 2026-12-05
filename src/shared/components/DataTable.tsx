@@ -1,5 +1,16 @@
 import React, { useMemo, useState } from "react";
-import { Search, ChevronLeft, ChevronRight, Download, FileDown, FileSpreadsheet, Printer } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileDown,
+  FileSpreadsheet,
+  Printer,
+  Search,
+} from "lucide-react";
 import { Button, Input } from "./ui";
 import { downloadCsv } from "../utilities/cn";
 import { downloadExcelXml, downloadPdf, openPrintView } from "../utilities/tableExports";
@@ -10,6 +21,7 @@ export interface ColumnDef<T> {
   render: (row: T) => React.ReactNode;
   exportValue?: (row: T) => string | number;
   exportHeader?: string;
+  sortValue?: (row: T) => string | number | null | undefined;
 }
 
 interface DataTableProps<T> {
@@ -35,36 +47,63 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [sortState, setSortState] = useState<{ key: string; direction: "asc" | "desc" } | null>(null);
+  const [printNotice, setPrintNotice] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     if (!query.trim()) return data;
     const q = query.trim().toLowerCase();
     if (searchFilter) return data.filter((row) => searchFilter(row, q));
     return data.filter((row) =>
-      columns.some((column) =>
-        column.exportValue &&
-        String(column.exportValue(row)).toLowerCase().includes(q)
+      columns.some(
+        (column) =>
+          column.exportValue &&
+          String(column.exportValue(row)).toLowerCase().includes(q)
       )
     );
   }, [columns, data, query, searchFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const sorted = useMemo(() => {
+    if (!sortState) return filtered;
+    const col = columns.find((c) => c.key === sortState.key);
+    const getVal = col?.sortValue ?? col?.exportValue;
+    if (!getVal) return filtered;
+
+    return [...filtered].sort((a, b) => {
+      const av = getVal(a) ?? "";
+      const bv = getVal(b) ?? "";
+      if (typeof av === "number" && typeof bv === "number") {
+        return sortState.direction === "asc" ? av - bv : bv - av;
+      }
+      const cmp = String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: "base" });
+      return sortState.direction === "asc" ? cmp : -cmp;
+    });
+  }, [columns, filtered, sortState]);
+
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const paginated = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const paginated = sorted.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const exportColumns = columns.filter(
-      (column): column is ColumnDef<T> & { exportValue: (row: T) => string | number } =>
-        typeof column.exportValue === "function"
+    (column): column is ColumnDef<T> & { exportValue: (row: T) => string | number } =>
+      typeof column.exportValue === "function"
   );
   const exportHeaders = exportColumns.map((column) => column.exportHeader ?? column.header);
-  const exportRows = filtered.map((row) => exportColumns.map((column) => column.exportValue(row)));
+  const exportRows = sorted.map((row) => exportColumns.map((column) => column.exportValue(row)));
   const exportTitle = exportFilename?.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ") ?? "Report";
+
+  const toggleSort = (key: string) => {
+    setPage(1);
+    setSortState((prev) => {
+      if (!prev || prev.key !== key) return { key, direction: "asc" };
+      if (prev.direction === "asc") return { key, direction: "desc" };
+      return null;
+    });
+  };
 
   const handleExportCsv = () => {
     if (!exportFilename) return;
-    const headers = exportHeaders;
-    const rows = exportRows;
-    downloadCsv(exportFilename, headers, rows);
+    downloadCsv(exportFilename, exportHeaders, exportRows);
   };
 
   const handleExportExcel = () => {
@@ -78,8 +117,9 @@ export function DataTable<T>({
   };
 
   const handlePrint = () => {
+    setPrintNotice(null);
     if (!openPrintView(exportTitle, exportHeaders, exportRows)) {
-      window.alert("The print window was blocked. Allow pop-ups to print this report.");
+      setPrintNotice("The print window was blocked by your browser. Allow pop-ups to print this report.");
     }
   };
 
@@ -89,6 +129,7 @@ export function DataTable<T>({
         <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
           <Input
+            aria-label={searchPlaceholder}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -98,7 +139,7 @@ export function DataTable<T>({
             className="pl-8"
           />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {toolbarExtra}
           {exportFilename && exportColumns.length > 0 && (
             <>
@@ -119,15 +160,42 @@ export function DataTable<T>({
         </div>
       </div>
 
+      {printNotice && (
+        <p role="alert" className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          {printNotice}
+        </p>
+      )}
+
       <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
         <table className="w-full border-collapse text-left text-sm">
           <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600 dark:bg-slate-900/70 dark:text-slate-300">
             <tr>
-              {columns.map((col) => (
-                <th key={col.key} className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-                  {col.header}
-                </th>
-              ))}
+              {columns.map((col) => {
+                const isSortable = Boolean(col.sortValue ?? col.exportValue);
+                const activeSort = sortState?.key === col.key ? sortState.direction : null;
+                return (
+                  <th key={col.key} className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+                    {isSortable ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(col.key)}
+                        className="inline-flex items-center gap-1 font-semibold uppercase hover:text-slate-900 dark:hover:text-white"
+                      >
+                        <span>{col.header}</span>
+                        {activeSort === "asc" ? (
+                          <ArrowUp className="h-3 w-3" />
+                        ) : activeSort === "desc" ? (
+                          <ArrowDown className="h-3 w-3" />
+                        ) : (
+                          <ArrowUpDown className="h-3 w-3 opacity-40" />
+                        )}
+                      </button>
+                    ) : (
+                      col.header
+                    )}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white dark:divide-slate-800 dark:bg-slate-900">
@@ -152,15 +220,17 @@ export function DataTable<T>({
         </table>
       </div>
 
-      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
         <span>
-          Showing {filtered.length === 0 ? 0 : (safePage - 1) * pageSize + 1} to{" "}
-          {Math.min(safePage * pageSize, filtered.length)} of {filtered.length} records
+          Showing {sorted.length === 0 ? 0 : (safePage - 1) * pageSize + 1} to{" "}
+          {Math.min(safePage * pageSize, sorted.length)} of {sorted.length} records
         </span>
         <div className="flex items-center gap-1">
           <Button
+            type="button"
             variant="outline"
             size="sm"
+            aria-label="Previous page"
             disabled={safePage <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
@@ -170,8 +240,10 @@ export function DataTable<T>({
             Page {safePage} / {totalPages}
           </span>
           <Button
+            type="button"
             variant="outline"
             size="sm"
+            aria-label="Next page"
             disabled={safePage >= totalPages}
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
           >

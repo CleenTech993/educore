@@ -308,7 +308,7 @@ export function LeadershipWorkspacePage() {
     onError: onMutationError,
   });
 
-  const assignments = assignmentsQuery.data ?? [];
+  const assignments = useMemo(() => assignmentsQuery.data ?? [], [assignmentsQuery.data]);
   const members = useMemo(
     () => assignments.filter((assignment) => assignment.membership_id),
     [assignments]

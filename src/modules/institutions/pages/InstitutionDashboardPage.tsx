@@ -13,7 +13,7 @@ export function InstitutionDashboardPage() {
   const membership = session?.activeMembership;
   const tenantId = membership?.tenantId ?? "";
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["institution-dashboard", tenantId],
     queryFn: () => fetchInstitutionDashboardMetrics(tenantId),
     enabled: Boolean(tenantId),
@@ -24,11 +24,12 @@ export function InstitutionDashboardPage() {
   }
 
   if (isLoading) return <LoadingState message={`Loading ${membership.institution.name} overview...`} />;
-  if (error) return <ErrorState error={error instanceof Error ? error.message : "Failed to load dashboard"} />;
+  if (error) return <ErrorState error={error instanceof Error ? error.message : "Failed to load dashboard"} onRetry={() => void refetch()} />;
   if (!data) return null;
 
   const modelProfile = EDUCATION_MODEL_PROFILES[membership.institution.educationModel];
   const outstanding = Math.max(0, data.totalBilledKes - data.totalCollectedKes);
+  const restrictedSections = data.restrictedSections ?? [];
 
   return (
     <div className="space-y-6">
@@ -48,6 +49,12 @@ export function InstitutionDashboardPage() {
           Subscription: {membership.subscriptionStatus.toUpperCase()}
         </Badge>
       </div>
+
+      {restrictedSections.length > 0 && (
+        <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+          Some overview sections are restricted by your role permissions and appear as unavailable: {restrictedSections.join(", ")}.
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <KpiCard title="Students" value={data.totalStudents} icon={<Users className="h-4 w-4" />} />

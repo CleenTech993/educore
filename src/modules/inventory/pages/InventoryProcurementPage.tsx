@@ -649,18 +649,28 @@ export function InventoryProcurementPage() {
           </CardContent>
         </Card>
 
-        {itemsQuery.isLoading || balancesQuery.isLoading ? <LoadingState /> : (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Card>
-              <CardHeader><CardTitle>Stock in {stores.find((store) => store.id === selectedStoreId)?.name ?? "Selected Store"}</CardTitle></CardHeader>
-              <CardContent><DataTable data={balances} columns={itemCols} exportFilename="inventory.csv" /></CardContent>
-            </Card>
-            <Card>
-              <CardHeader><CardTitle>Purchase Requisitions</CardTitle></CardHeader>
-              <CardContent><DataTable data={reqsQuery.data ?? []} columns={reqCols} /></CardContent>
-            </Card>
-          </div>
-        )}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader><CardTitle>Stock in {stores.find((store) => store.id === selectedStoreId)?.name ?? "Selected Store"}</CardTitle></CardHeader>
+            <CardContent>
+              {itemsQuery.isLoading || balancesQuery.isLoading ? (
+                <LoadingState />
+              ) : (
+                <DataTable data={balances} columns={itemCols} exportFilename="inventory.csv" />
+              )}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle>Purchase Requisitions</CardTitle></CardHeader>
+            <CardContent>
+              {reqsQuery.isLoading ? (
+                <LoadingState />
+              ) : (
+                <DataTable data={reqsQuery.data ?? []} columns={reqCols} />
+              )}
+            </CardContent>
+          </Card>
+        </div>
         <Card>
           <CardHeader><CardTitle>Batch & Expiry Ledger</CardTitle></CardHeader>
           <CardContent>

@@ -7,7 +7,11 @@ serve(async (req) => {
     const tenantId = url.searchParams.get("tenant_id");
     const callbackToken = url.searchParams.get("token");
     const expectedSecret = Deno.env.get("MPESA_CALLBACK_SECRET");
+    const mpesaEnv = Deno.env.get("MPESA_ENVIRONMENT") ?? "sandbox";
 
+    if (mpesaEnv === "production" && !expectedSecret) {
+      return jsonResponse({ error: "MPESA_CALLBACK_SECRET must be configured in production" }, 503);
+    }
     if (expectedSecret && callbackToken !== expectedSecret) {
       return jsonResponse({ error: "Invalid callback verification token" }, 401);
     }

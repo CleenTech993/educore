@@ -1,15 +1,16 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Award,
   BarChart3,
   Bell,
   BookOpen,
-  Bus,
   Briefcase,
   Building2,
+  Bus,
   CalendarClock,
   CheckSquare,
+  ChevronDown,
   ChevronRight,
   ClipboardCheck,
   CreditCard,
@@ -17,6 +18,7 @@ import {
   GitBranch,
   GraduationCap,
   HeartHandshake,
+  HelpCircle,
   Home,
   LayoutDashboard,
   LifeBuoy,
@@ -25,9 +27,9 @@ import {
   Moon,
   Network,
   Package,
+  ScrollText,
   Search,
   Shield,
-  ScrollText,
   Sprout,
   Sun,
   Trophy,
@@ -40,12 +42,45 @@ import {
 import { useAuth } from "../../core/auth/AuthContext";
 import type { ModuleCode } from "../../core/tenancy/types";
 import { MODULE_METADATA, type PermissionCode } from "../../core/permissions/permissions";
-import { Button, Input, Select } from "../components/ui";
+import { Badge, Button, Input, Select } from "../components/ui";
 import { cn } from "../utilities/cn";
+
+type NavGroupId =
+  | "overview"
+  | "leadership"
+  | "academics"
+  | "students"
+  | "finance"
+  | "hr"
+  | "procurement"
+  | "library_support"
+  | "student_affairs"
+  | "reports"
+  | "system";
+
+interface NavGroupMeta {
+  id: NavGroupId;
+  label: string;
+}
+
+const NAV_GROUPS: NavGroupMeta[] = [
+  { id: "overview", label: "Overview" },
+  { id: "leadership", label: "Institutional Administration" },
+  { id: "academics", label: "Academic Management" },
+  { id: "students", label: "Student Management" },
+  { id: "finance", label: "Finance" },
+  { id: "hr", label: "Human Resources" },
+  { id: "procurement", label: "Procurement & Stores" },
+  { id: "library_support", label: "Library & Support Services" },
+  { id: "student_affairs", label: "Student Affairs" },
+  { id: "reports", label: "Reports & Analytics" },
+  { id: "system", label: "System Administration" },
+];
 
 interface NavItem {
   to: string;
   label: string;
+  group: NavGroupId;
   moduleCode: ModuleCode;
   icon: React.ReactNode;
   requiredPermission?: PermissionCode | PermissionCode[];
@@ -53,10 +88,11 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: "/app/dashboard", label: "Dashboard", moduleCode: "institutions", icon: <LayoutDashboard className="h-4 w-4" /> },
+  { to: "/app/dashboard", label: "Dashboard", group: "overview", moduleCode: "institutions", icon: <LayoutDashboard className="h-4 w-4" /> },
   {
     to: "/app/leadership",
     label: "Leadership & Governance",
+    group: "leadership",
     moduleCode: "institutions",
     icon: <Building2 className="h-4 w-4" />,
     requiredPermission: [
@@ -74,46 +110,68 @@ const NAV_ITEMS: NavItem[] = [
       "leadership.secretariat.manage",
     ],
   },
-  { to: "/app/admissions", label: "Admissions", moduleCode: "admissions", icon: <UserCheck className="h-4 w-4" /> },
-  { to: "/app/students", label: "Students", moduleCode: "students", icon: <Users className="h-4 w-4" /> },
-  { to: "/app/academics", label: "Academics & Curriculum", moduleCode: "academics", icon: <BookOpen className="h-4 w-4" /> },
-  { to: "/app/cbet", label: "TVET & CBET", moduleCode: "cbet", icon: <Award className="h-4 w-4" /> },
-  { to: "/app/attendance", label: "Attendance", moduleCode: "attendance", icon: <CheckSquare className="h-4 w-4" /> },
-  { to: "/app/examinations", label: "Examinations", moduleCode: "examinations", icon: <ClipboardCheck className="h-4 w-4" /> },
-  { to: "/app/timetable", label: "Timetable", moduleCode: "timetable", icon: <CalendarClock className="h-4 w-4" /> },
-  { to: "/app/finance", label: "Finance & M-Pesa", moduleCode: "finance", icon: <Wallet className="h-4 w-4" /> },
-  { to: "/app/hr", label: "HR & Payroll", moduleCode: "hr", icon: <Briefcase className="h-4 w-4" /> },
-  { to: "/app/reports", label: "Reports & Analytics", moduleCode: "reports", icon: <BarChart3 className="h-4 w-4" /> },
-  { to: "/app/workflows", label: "Approvals & Workflows", moduleCode: "institutions", icon: <GitBranch className="h-4 w-4" />, requiredPermission: "institution.workflows.manage" },
-  { to: "/app/communication", label: "Communication", moduleCode: "communication", icon: <Bell className="h-4 w-4" /> },
-  { to: "/app/welfare", label: "Welfare & Discipline", moduleCode: "welfare", icon: <HeartHandshake className="h-4 w-4" /> },
-  { to: "/app/library", label: "Library", moduleCode: "library", icon: <FileText className="h-4 w-4" /> },
-  { to: "/app/hostel", label: "Accommodation", moduleCode: "hostel", icon: <Home className="h-4 w-4" /> },
-  { to: "/app/attachment", label: "Industrial Attachment", moduleCode: "attachment", icon: <Briefcase className="h-4 w-4" /> },
-  { to: "/app/graduation", label: "Graduation & Alumni", moduleCode: "graduation", icon: <GraduationCap className="h-4 w-4" /> },
-  { to: "/app/student-portal", label: "Student Portal", moduleCode: "student-portal", icon: <CreditCard className="h-4 w-4" />, requiredRoleCodes: ["student"] },
-  { to: "/app/trainer-portal", label: "Trainer Portal", moduleCode: "trainer-portal", icon: <BookOpen className="h-4 w-4" />, requiredPermission: ["cbet.assess", "attendance.mark"], requiredRoleCodes: ["trainer"] },
-  { to: "/app/guardian-portal", label: "Guardian Portal", moduleCode: "guardian-portal", icon: <Users className="h-4 w-4" />, requiredRoleCodes: ["guardian"] },
-  { to: "/app/inventory", label: "Procurement & Stores", moduleCode: "inventory", icon: <Package className="h-4 w-4" /> },
-  { to: "/app/kitchen", label: "Kitchen & Catering", moduleCode: "kitchen", icon: <Package className="h-4 w-4" />, requiredPermission: ["kitchen.view", "kitchen.manage"] },
-  { to: "/app/cleaning", label: "Cleaning & Sanitation", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" />, requiredPermission: "cleaning.manage" },
-  { to: "/app/laundry", label: "Laundry Operations", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" />, requiredPermission: "laundry.manage" },
-  { to: "/app/security", label: "Security Operations", moduleCode: "institutions", icon: <Shield className="h-4 w-4" />, requiredPermission: "security.operations.manage" },
-  { to: "/app/health", label: "Health Unit", moduleCode: "institutions", icon: <LifeBuoy className="h-4 w-4" />, requiredPermission: "health.records.manage" },
-  { to: "/app/events", label: "Events & Conferences", moduleCode: "events", icon: <CalendarClock className="h-4 w-4" />, requiredPermission: ["events.view", "events.proposals.submit", "events.proposals.approve", "events.venues.manage", "events.operations.manage"] },
-  { to: "/app/utilities", label: "Utilities", moduleCode: "utilities", icon: <Wallet className="h-4 w-4" />, requiredPermission: ["utilities.view", "utilities.manage", "utilities.readings.record"] },
-  { to: "/app/printing", label: "Printing & Reprographics", moduleCode: "printing", icon: <FileText className="h-4 w-4" />, requiredPermission: ["printing.view", "printing.jobs.manage", "printing.rates.manage"] },
-  { to: "/app/sports", label: "Sports & Recreation", moduleCode: "sports", icon: <Trophy className="h-4 w-4" />, requiredPermission: ["sports.view", "sports.manage"] },
-  { to: "/app/farm", label: "Institutional Farm", moduleCode: "farm", icon: <Sprout className="h-4 w-4" />, requiredPermission: ["farm.view", "farm.manage"] },
-  { to: "/app/support-services", label: "Support Service Registry", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" />, requiredPermission: "support_services.manage" },
-  { to: "/app/facilities", label: "Facilities & Maintenance", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" />, requiredPermission: "institution.structure.manage" },
-  { to: "/app/transport", label: "Transport", moduleCode: "institutions", icon: <Bus className="h-4 w-4" />, requiredPermission: "institution.structure.manage" },
-  { to: "/app/ict", label: "ICT & Helpdesk", moduleCode: "institutions", icon: <LifeBuoy className="h-4 w-4" />, requiredPermission: "institution.structure.manage" },
-  { to: "/app/staff", label: "Staff & Roles", moduleCode: "institutions", icon: <Users className="h-4 w-4" />, requiredPermission: ["rbac.members.manage", "rbac.roles.manage"] },
-  { to: "/app/admin", label: "Administration", moduleCode: "institutions", icon: <Shield className="h-4 w-4" />, requiredPermission: "rbac.members.read" },
-  { to: "/app/audit", label: "Audit Log", moduleCode: "institutions", icon: <ScrollText className="h-4 w-4" />, requiredPermission: "audit.read" },
-  { to: "/app/institution", label: "Institution Setup", moduleCode: "institutions", icon: <Building2 className="h-4 w-4" />, requiredPermission: ["institution.settings.update", "institution.structure.manage"] },
-  { to: "/app/departments", label: "Departments", moduleCode: "institutions", icon: <Network className="h-4 w-4" />, requiredPermission: ["departments.view", "departments.manage_reports", "institution.structure.manage"] },
+  {
+    to: "/app/departments",
+    label: "Departments",
+    group: "leadership",
+    moduleCode: "institutions",
+    icon: <Network className="h-4 w-4" />,
+    requiredPermission: ["departments.view", "departments.manage_reports", "institution.structure.manage"],
+  },
+  {
+    to: "/app/workflows",
+    label: "Approvals & Workflows",
+    group: "leadership",
+    moduleCode: "institutions",
+    icon: <GitBranch className="h-4 w-4" />,
+    requiredPermission: "institution.workflows.manage",
+  },
+  { to: "/app/academics", label: "Academics & Curriculum", group: "academics", moduleCode: "academics", icon: <BookOpen className="h-4 w-4" /> },
+  { to: "/app/cbet", label: "TVET & CBET", group: "academics", moduleCode: "cbet", icon: <Award className="h-4 w-4" /> },
+  { to: "/app/timetable", label: "Timetable", group: "academics", moduleCode: "timetable", icon: <CalendarClock className="h-4 w-4" /> },
+  { to: "/app/attendance", label: "Attendance", group: "academics", moduleCode: "attendance", icon: <CheckSquare className="h-4 w-4" /> },
+  { to: "/app/examinations", label: "Examinations", group: "academics", moduleCode: "examinations", icon: <ClipboardCheck className="h-4 w-4" /> },
+  {
+    to: "/app/trainer-portal",
+    label: "Trainer Portal",
+    group: "academics",
+    moduleCode: "trainer-portal",
+    icon: <BookOpen className="h-4 w-4" />,
+    requiredPermission: ["cbet.assess", "attendance.mark"],
+    requiredRoleCodes: ["trainer"],
+  },
+  { to: "/app/admissions", label: "Admissions", group: "students", moduleCode: "admissions", icon: <UserCheck className="h-4 w-4" /> },
+  { to: "/app/students", label: "Students", group: "students", moduleCode: "students", icon: <Users className="h-4 w-4" /> },
+  { to: "/app/attachment", label: "Industrial Attachment", group: "students", moduleCode: "attachment", icon: <Briefcase className="h-4 w-4" /> },
+  { to: "/app/graduation", label: "Graduation & Alumni", group: "students", moduleCode: "graduation", icon: <GraduationCap className="h-4 w-4" /> },
+  { to: "/app/student-portal", label: "Student Portal", group: "students", moduleCode: "student-portal", icon: <CreditCard className="h-4 w-4" />, requiredRoleCodes: ["student"] },
+  { to: "/app/guardian-portal", label: "Guardian Portal", group: "students", moduleCode: "guardian-portal", icon: <Users className="h-4 w-4" />, requiredRoleCodes: ["guardian"] },
+  { to: "/app/finance", label: "Finance & M-Pesa", group: "finance", moduleCode: "finance", icon: <Wallet className="h-4 w-4" /> },
+  { to: "/app/hr", label: "HR & Payroll", group: "hr", moduleCode: "hr", icon: <Briefcase className="h-4 w-4" /> },
+  { to: "/app/inventory", label: "Procurement & Stores", group: "procurement", moduleCode: "inventory", icon: <Package className="h-4 w-4" /> },
+  { to: "/app/library", label: "Library", group: "library_support", moduleCode: "library", icon: <FileText className="h-4 w-4" /> },
+  { to: "/app/facilities", label: "Facilities & Maintenance", group: "library_support", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" />, requiredPermission: "institution.structure.manage" },
+  { to: "/app/transport", label: "Transport", group: "library_support", moduleCode: "institutions", icon: <Bus className="h-4 w-4" />, requiredPermission: "institution.structure.manage" },
+  { to: "/app/ict", label: "ICT & Helpdesk", group: "library_support", moduleCode: "institutions", icon: <LifeBuoy className="h-4 w-4" />, requiredPermission: "institution.structure.manage" },
+  { to: "/app/kitchen", label: "Kitchen & Catering", group: "library_support", moduleCode: "kitchen", icon: <Package className="h-4 w-4" />, requiredPermission: ["kitchen.view", "kitchen.manage"] },
+  { to: "/app/cleaning", label: "Cleaning & Sanitation", group: "library_support", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" />, requiredPermission: "cleaning.manage" },
+  { to: "/app/laundry", label: "Laundry Operations", group: "library_support", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" />, requiredPermission: "laundry.manage" },
+  { to: "/app/security", label: "Security Operations", group: "library_support", moduleCode: "institutions", icon: <Shield className="h-4 w-4" />, requiredPermission: "security.operations.manage" },
+  { to: "/app/health", label: "Health Unit", group: "library_support", moduleCode: "institutions", icon: <LifeBuoy className="h-4 w-4" />, requiredPermission: "health.records.manage" },
+  { to: "/app/events", label: "Events & Conferences", group: "library_support", moduleCode: "events", icon: <CalendarClock className="h-4 w-4" />, requiredPermission: ["events.view", "events.proposals.submit", "events.proposals.approve", "events.venues.manage", "events.operations.manage"] },
+  { to: "/app/utilities", label: "Utilities", group: "library_support", moduleCode: "utilities", icon: <Wallet className="h-4 w-4" />, requiredPermission: ["utilities.view", "utilities.manage", "utilities.readings.record"] },
+  { to: "/app/printing", label: "Printing & Reprographics", group: "library_support", moduleCode: "printing", icon: <FileText className="h-4 w-4" />, requiredPermission: ["printing.view", "printing.jobs.manage", "printing.rates.manage"] },
+  { to: "/app/sports", label: "Sports & Recreation", group: "library_support", moduleCode: "sports", icon: <Trophy className="h-4 w-4" />, requiredPermission: ["sports.view", "sports.manage"] },
+  { to: "/app/farm", label: "Institutional Farm", group: "library_support", moduleCode: "farm", icon: <Sprout className="h-4 w-4" />, requiredPermission: ["farm.view", "farm.manage"] },
+  { to: "/app/support-services", label: "Support Service Registry", group: "library_support", moduleCode: "institutions", icon: <Wrench className="h-4 w-4" />, requiredPermission: "support_services.manage" },
+  { to: "/app/welfare", label: "Welfare & Discipline", group: "student_affairs", moduleCode: "welfare", icon: <HeartHandshake className="h-4 w-4" /> },
+  { to: "/app/hostel", label: "Accommodation", group: "student_affairs", moduleCode: "hostel", icon: <Home className="h-4 w-4" /> },
+  { to: "/app/communication", label: "Communication", group: "student_affairs", moduleCode: "communication", icon: <Bell className="h-4 w-4" /> },
+  { to: "/app/reports", label: "Reports & Analytics", group: "reports", moduleCode: "reports", icon: <BarChart3 className="h-4 w-4" /> },
+  { to: "/app/staff", label: "Staff & Roles", group: "system", moduleCode: "institutions", icon: <Users className="h-4 w-4" />, requiredPermission: ["rbac.members.manage", "rbac.roles.manage"] },
+  { to: "/app/admin", label: "Administration", group: "system", moduleCode: "institutions", icon: <Shield className="h-4 w-4" />, requiredPermission: "rbac.members.read" },
+  { to: "/app/audit", label: "Audit Log", group: "system", moduleCode: "institutions", icon: <ScrollText className="h-4 w-4" />, requiredPermission: "audit.read" },
+  { to: "/app/institution", label: "Institution Setup", group: "system", moduleCode: "institutions", icon: <Building2 className="h-4 w-4" />, requiredPermission: ["institution.settings.update", "institution.structure.manage"] },
 ];
 
 export function AppShell() {
@@ -122,9 +180,22 @@ export function AppShell() {
   const navigate = useNavigate();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return typeof window !== "undefined" && window.localStorage?.getItem("educore_theme") === "dark";
+    } catch {
+      return false;
+    }
+  });
   const [globalSearch, setGlobalSearch] = useState("");
   const [switchError, setSwitchError] = useState<string | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", darkMode);
+  }, [darkMode]);
+
   const hasActiveInstitutionMembership = Boolean(session?.activeMembership);
 
   const visibleNav = useMemo(() => {
@@ -147,10 +218,25 @@ export function AppShell() {
     });
   }, [can, globalSearch, hasActiveInstitutionMembership, moduleActive, session?.activeMembership]);
 
+  const groupedNav = useMemo(() => {
+    return NAV_GROUPS.map((group) => ({
+      ...group,
+      items: visibleNav.filter((item) => item.group === group.id),
+    })).filter((group) => group.items.length > 0);
+  }, [visibleNav]);
+
   const toggleTheme = () => {
     const next = !darkMode;
     setDarkMode(next);
-    document.documentElement.classList.toggle("dark", next);
+    try {
+      window.localStorage?.setItem("educore_theme", next ? "dark" : "light");
+    } catch {
+      // ignore storage errors in restricted environments
+    }
+  };
+
+  const toggleGroup = (groupId: NavGroupId) => {
+    setCollapsedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   };
 
   const handleSwitchTenant = async (tenantId: string) => {
@@ -163,12 +249,20 @@ export function AppShell() {
     }
   };
 
+  const handleQuickJump = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && visibleNav.length > 0) {
+      navigate(visibleNav[0].to);
+      setGlobalSearch("");
+    }
+  };
+
   const breadcrumbs = location.pathname
     .split("/")
     .filter(Boolean)
     .map((segment) => segment.replace(/-/g, " "));
 
   const activeInst = session?.activeMembership?.institution;
+  const canOpenComms = moduleActive("communication") && can("communication.manage");
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -215,7 +309,7 @@ export function AppShell() {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-0.5 overflow-y-auto p-2">
+        <nav aria-label="Primary navigation" className="flex-1 space-y-2 overflow-y-auto p-2">
           {session?.isPlatformSuperAdmin && (
             <Link
               to="/super-admin"
@@ -231,24 +325,48 @@ export function AppShell() {
             </Link>
           )}
 
-          {visibleNav.map((item) => {
-            const active = location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+          {groupedNav.map((group) => {
+            const isGroupCollapsed = Boolean(collapsedGroups[group.id]) && !globalSearch.trim();
             return (
-              <Link
-                key={item.to}
-                to={item.to}
-                onClick={() => setMobileOpen(false)}
-                className={cn(
-                  "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors",
-                  active
-                    ? "bg-blue-700 text-white"
-                    : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              <div key={group.id} className="space-y-0.5">
+                {!sidebarCollapsed && (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.id)}
+                    aria-expanded={!isGroupCollapsed}
+                    className="flex w-full items-center justify-between px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200"
+                  >
+                    <span className="truncate">{group.label}</span>
+                    {isGroupCollapsed ? (
+                      <ChevronRight className="h-3 w-3 shrink-0" />
+                    ) : (
+                      <ChevronDown className="h-3 w-3 shrink-0" />
+                    )}
+                  </button>
                 )}
-                title={item.label}
-              >
-                <span className="shrink-0">{item.icon}</span>
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-              </Link>
+
+                {!isGroupCollapsed &&
+                  group.items.map((item) => {
+                    const active = location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+                    return (
+                      <Link
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setMobileOpen(false)}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                          active
+                            ? "bg-blue-700 text-white"
+                            : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                        )}
+                        title={item.label}
+                      >
+                        <span className="shrink-0">{item.icon}</span>
+                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      </Link>
+                    );
+                  })}
+              </div>
             );
           })}
         </nav>
@@ -279,7 +397,7 @@ export function AppShell() {
             </button>
 
             {/* Breadcrumbs */}
-            <div className="hidden items-center gap-1.5 text-xs capitalize text-slate-500 sm:flex">
+            <nav aria-label="Breadcrumb" className="hidden items-center gap-1.5 text-xs capitalize text-slate-500 sm:flex">
               {breadcrumbs.map((seg, i) => (
                 <React.Fragment key={i}>
                   {i > 0 && <ChevronRight className="h-3.5 w-3.5" />}
@@ -288,17 +406,19 @@ export function AppShell() {
                   </span>
                 </React.Fragment>
               ))}
-            </div>
+            </nav>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             {/* Global module search */}
             <div className="relative hidden w-48 md:block">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
               <Input
+                aria-label="Global module search"
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
-                placeholder="Filter modules..."
+                onKeyDown={handleQuickJump}
+                placeholder="Jump to module..."
                 className="h-8 pl-8 text-xs"
               />
             </div>
@@ -319,24 +439,69 @@ export function AppShell() {
               </Select>
             )}
 
-            <Button variant="ghost" size="icon" aria-label="Toggle theme" onClick={toggleTheme}>
+            {canOpenComms && (
+              <Link to="/app/communication" aria-label="Communication and notifications" title="Communication & Notifications">
+                <Button variant="ghost" size="icon" type="button">
+                  <Bell className="h-4 w-4" />
+                </Button>
+              </Link>
+            )}
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Help and account details"
+              title="Account & Help"
+              onClick={() => setHelpOpen((prev) => !prev)}
+            >
+              <HelpCircle className="h-4 w-4" />
+            </Button>
+
+            <Button type="button" variant="ghost" size="icon" aria-label="Toggle theme" onClick={toggleTheme}>
               {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </Button>
 
             <div className="hidden text-right text-xs sm:block">
-              <p className="font-semibold text-slate-800 dark:text-slate-100">{session?.fullName}</p>
+              <div className="flex items-center justify-end gap-1.5">
+                <p className="font-semibold text-slate-800 dark:text-slate-100">{session?.fullName}</p>
+                {session?.activeMembership?.roleName && (
+                  <Badge tone="info" className="text-[10px]">
+                    {session.activeMembership.roleName}
+                  </Badge>
+                )}
+              </div>
               <p className="text-[11px] text-slate-500">{session?.email}</p>
             </div>
           </div>
         </header>
 
+        {helpOpen && (
+          <div className="border-b border-blue-200 bg-blue-50/70 px-4 py-3 text-xs text-slate-700 dark:border-blue-900 dark:bg-blue-950/30 dark:text-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  {activeInst ? `${activeInst.name} (${activeInst.code})` : "EduCore Platform"} · Role:{" "}
+                  {session?.activeMembership?.roleName ?? (session?.isPlatformSuperAdmin ? "Platform Super Admin" : "Member")}
+                </p>
+                <p className="text-slate-600 dark:text-slate-300">
+                  Tip: Use the &quot;Jump to module...&quot; search box and press Enter to open any authorized module directly.
+                </p>
+              </div>
+              <Button type="button" size="sm" variant="outline" onClick={() => setHelpOpen(false)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
+
         {switchError && (
-          <div className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700">
+          <div role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700">
             {switchError}
           </div>
         )}
 
-        <main className="flex-1 p-4 md:p-6">
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">
           <Outlet />
         </main>
       </div>

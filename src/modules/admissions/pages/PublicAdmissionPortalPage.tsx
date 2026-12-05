@@ -51,6 +51,11 @@ export function PublicAdmissionPortalPage() {
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const hasDb = Boolean(tryGetSupabaseClient());
   const queryClient = useQueryClient();
+  const form = useForm<z.infer<typeof publicApplySchema>>({
+    resolver: zodResolver(publicApplySchema),
+    defaultValues: { gender: "male", guardian_relationship: "Parent" },
+  });
+  const { setValue } = form;
 
   useEffect(() => {
     if (!hasDb) return;
@@ -64,14 +69,14 @@ export function PublicAdmissionPortalPage() {
       if (active && data.user) {
         setApplicantUserId(data.user.id);
         setApplicantEmail(data.user.email ?? "");
-        form.setValue("email", data.user.email ?? "");
+        setValue("email", data.user.email ?? "");
       }
     });
     const { data: authListener } = client.auth.onAuthStateChange((_event, session) => {
       const user = session?.user ?? null;
       setApplicantUserId(user?.id ?? null);
       setApplicantEmail(user?.email ?? "");
-      if (user?.email) form.setValue("email", user.email);
+      if (user?.email) setValue("email", user.email);
       if (!user) {
         setActiveApplicationId(null);
         setSubmittedRef(null);
@@ -81,7 +86,7 @@ export function PublicAdmissionPortalPage() {
       active = false;
       authListener.subscription.unsubscribe();
     };
-  }, [hasDb]);
+  }, [hasDb, setValue]);
 
   const instQuery = useQuery({
     queryKey: ["public-inst", slug],
@@ -126,10 +131,6 @@ export function PublicAdmissionPortalPage() {
     enabled: Boolean(activeApplication),
   });
 
-  const form = useForm<z.infer<typeof publicApplySchema>>({
-    resolver: zodResolver(publicApplySchema),
-    defaultValues: { gender: "male", guardian_relationship: "Parent" },
-  });
   const selectedProgrammeId = form.watch("first_choice_programme_id");
   const selectedProgramme = instQuery.data?.programmes.find(
     (programme: { id: string }) => programme.id === selectedProgrammeId

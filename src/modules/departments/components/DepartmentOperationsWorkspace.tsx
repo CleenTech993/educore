@@ -127,7 +127,7 @@ export function DepartmentOperationsWorkspace({
     await queryClient.invalidateQueries({ queryKey });
   };
   const meetingMutation = useMutation({
-    mutationFn: ({ resetForm, ...draft }: {
+    mutationFn: ({ resetForm: _resetForm, ...draft }: {
       meetingNumber: string;
       title: string;
       meetingType: string;
@@ -168,7 +168,7 @@ export function DepartmentOperationsWorkspace({
     onSuccess: () => refresh("Meeting minutes and status saved."),
   });
   const planMutation = useMutation({
-    mutationFn: ({ resetForm, ...draft }: {
+    mutationFn: ({ resetForm: _resetForm, ...draft }: {
       title: string;
       objectives: string;
       startsOn: string;
@@ -211,7 +211,7 @@ export function DepartmentOperationsWorkspace({
     onSuccess: () => refresh("Work plan task status updated."),
   });
   const reviewMutation = useMutation({
-    mutationFn: ({ resetForm, ...draft }: {
+    mutationFn: ({ resetForm: _resetForm, ...draft }: {
       title: string;
       reviewType: string;
       reviewDate: string;
