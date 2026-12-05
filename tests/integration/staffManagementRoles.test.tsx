@@ -255,6 +255,30 @@ describe("custom institutional role management", () => {
     });
   });
 
+  it("keeps staff assignment and account management in separate views", async () => {
+    vi.mocked(useAuth).mockReturnValue(
+      mockAuthContext((permission) => permission === "rbac.members.manage" || permission === "rbac.roles.manage")
+    );
+    vi.mocked(listAssignableTenantRoles).mockResolvedValue([]);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <StaffManagementPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByLabelText("Staff email")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Reason for access changes")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Staff directory/ }));
+
+    expect(await screen.findByLabelText("Reason for access changes")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Staff email")).not.toBeInTheDocument();
+  });
+
   it("suspends staff access with a required reason", async () => {
     vi.mocked(useAuth).mockReturnValue(
       mockAuthContext((permission) => permission === "rbac.members.manage")
@@ -283,6 +307,7 @@ describe("custom institutional role management", () => {
       </QueryClientProvider>
     );
 
+    fireEvent.click(screen.getByRole("button", { name: /Staff directory/ }));
     const suspendButton = await screen.findByRole("button", { name: "Suspend" });
     expect(suspendButton).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Reason for access changes"), {

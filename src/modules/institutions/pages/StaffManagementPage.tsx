@@ -24,6 +24,10 @@ export function StaffManagementPage() {
   const tenantId = session?.activeMembership?.tenantId ?? "";
   const canManageStaff = can("rbac.members.manage");
   const canManageRoles = can("rbac.roles.manage");
+  const [activeSection, setActiveSection] = useState<"staff" | "roles">(
+    canManageStaff ? "staff" : "roles"
+  );
+  const [activeStaffView, setActiveStaffView] = useState<"assign" | "directory">("assign");
   const heldPermissions = new Set<string>(session?.activeMembership?.permissions ?? []);
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
@@ -246,6 +250,37 @@ export function StaffManagementPage() {
           </p>
         </div>
 
+        {(canManageStaff || canManageRoles) && (
+          <div className="rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-col gap-2 sm:flex-row" role="group" aria-label="Staff management sections">
+              {canManageStaff && (
+                <Button
+                  type="button"
+                  variant={activeSection === "staff" ? "default" : "outline"}
+                  className="flex-1 justify-start"
+                  aria-pressed={activeSection === "staff"}
+                  onClick={() => setActiveSection("staff")}
+                >
+                  <UserPlus className="h-4 w-4" />
+                  Staff access
+                </Button>
+              )}
+              {canManageRoles && (
+                <Button
+                  type="button"
+                  variant={activeSection === "roles" ? "default" : "outline"}
+                  className="flex-1 justify-start"
+                  aria-pressed={activeSection === "roles"}
+                  onClick={() => setActiveSection("roles")}
+                >
+                  <Shield className="h-4 w-4" />
+                  Custom roles
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
         {feedback && <SuccessBanner message={feedback} />}
         {(assignMutation.error || inviteMutation.error || statusMutation.error || roleMutation.error) && (
           <ErrorState
@@ -280,7 +315,7 @@ export function StaffManagementPage() {
           />
         )}
 
-        {canManageRoles && (
+        {activeSection === "roles" && canManageRoles && (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Shield className="h-4 w-4" /> Custom roles &amp; permissions</CardTitle>
@@ -401,7 +436,38 @@ export function StaffManagementPage() {
           </Card>
         )}
 
-        {canManageStaff && <Card>
+        {activeSection === "staff" && canManageStaff && (
+          <>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Staff access views">
+              <Button
+                type="button"
+                size="sm"
+                variant={activeStaffView === "assign" ? "default" : "outline"}
+                aria-pressed={activeStaffView === "assign"}
+                onClick={() => setActiveStaffView("assign")}
+              >
+                <UserPlus className="h-4 w-4" />
+                Assign or invite
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={activeStaffView === "directory" ? "default" : "outline"}
+                aria-pressed={activeStaffView === "directory"}
+                onClick={() => setActiveStaffView("directory")}
+              >
+                Staff directory
+                {staffQuery.data && (
+                  <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                    {staffQuery.data.length}
+                  </span>
+                )}
+              </Button>
+            </div>
+          </>
+        )}
+
+        {activeSection === "staff" && activeStaffView === "assign" && canManageStaff && <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><UserPlus className="h-4 w-4" /> Assign a staff role</CardTitle>
             <CardDescription>
@@ -523,7 +589,7 @@ export function StaffManagementPage() {
           </CardContent>
         </Card>}
 
-        {canManageStaff && <Card>
+        {activeSection === "staff" && activeStaffView === "directory" && canManageStaff && <Card>
           <CardHeader>
             <CardTitle>Institution staff</CardTitle>
             <CardDescription>
