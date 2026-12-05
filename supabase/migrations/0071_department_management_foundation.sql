@@ -121,6 +121,7 @@ INSERT INTO public.permissions (code, module_code, action, description, is_sensi
   ('departments.view_results', 'departments', 'view_results', 'View authorized departmental academic results', true),
   ('departments.review_results', 'departments', 'review_results', 'Review and recommend departmental results without publishing', true),
   ('departments.manage_workplans', 'departments', 'manage_workplans', 'Manage departmental work plans and tasks', false),
+  ('departments.meetings.secretariat', 'departments', 'meetings_secretariat', 'Schedule departmental meetings and maintain minutes and action items', false),
   ('departments.manage_meetings', 'departments', 'manage_meetings', 'Manage departmental meetings and action items', false),
   ('departments.manage_documents', 'departments', 'manage_documents', 'Manage authorized departmental documents', true),
   ('departments.submit_budget', 'departments', 'submit_budget', 'Prepare and submit departmental budget requests', true),

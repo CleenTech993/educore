@@ -406,16 +406,28 @@ CREATE POLICY department_meetings_read
   USING (app_security.has_department_access(tenant_id, department_id, 'departments.view'));
 CREATE POLICY department_meetings_manage
   ON public.department_meetings FOR ALL
-  USING (app_security.has_department_access(tenant_id, department_id, 'departments.manage_meetings'))
-  WITH CHECK (app_security.has_department_access(tenant_id, department_id, 'departments.manage_meetings'));
+  USING (
+    app_security.has_department_access(tenant_id, department_id, 'departments.meetings.secretariat')
+    OR app_security.has_department_access(tenant_id, department_id, 'departments.manage_meetings')
+  )
+  WITH CHECK (
+    app_security.has_department_access(tenant_id, department_id, 'departments.meetings.secretariat')
+    OR app_security.has_department_access(tenant_id, department_id, 'departments.manage_meetings')
+  );
 
 CREATE POLICY department_meeting_actions_read
   ON public.department_meeting_actions FOR SELECT
   USING (app_security.has_department_access(tenant_id, department_id, 'departments.view'));
 CREATE POLICY department_meeting_actions_manage
   ON public.department_meeting_actions FOR ALL
-  USING (app_security.has_department_access(tenant_id, department_id, 'departments.manage_meetings'))
-  WITH CHECK (app_security.has_department_access(tenant_id, department_id, 'departments.manage_meetings'));
+  USING (
+    app_security.has_department_access(tenant_id, department_id, 'departments.meetings.secretariat')
+    OR app_security.has_department_access(tenant_id, department_id, 'departments.manage_meetings')
+  )
+  WITH CHECK (
+    app_security.has_department_access(tenant_id, department_id, 'departments.meetings.secretariat')
+    OR app_security.has_department_access(tenant_id, department_id, 'departments.manage_meetings')
+  );
 
 CREATE POLICY department_work_plans_read
   ON public.department_work_plans FOR SELECT

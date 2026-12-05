@@ -55,7 +55,7 @@ AS $$
     WHERE tm.tenant_id = p_tenant_id
       AND tm.user_id = auth.uid()
       AND tm.status = 'active'
-      AND (p.code = p_permission_code OR p.code = '*')
+      AND p.code = p_permission_code
   );
 $$;
 

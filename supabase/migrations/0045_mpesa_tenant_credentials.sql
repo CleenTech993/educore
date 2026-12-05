@@ -42,7 +42,7 @@ AS $$
       AND tm.user_id = p_user_id
       AND tm.status = 'active'
       AND i.status IN ('onboarding', 'active')
-      AND (p.code = p_permission OR p.code = '*')
+      AND p.code = p_permission
   );
 $$;
 

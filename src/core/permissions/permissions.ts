@@ -1,10 +1,23 @@
 import type { ModuleCode, TenantMembership } from "../tenancy/types";
 
 export type PermissionCode =
-  | "*"
   | "institution.settings.update"
   | "institution.structure.manage"
   | "institution.workflows.manage"
+  | "leadership.dashboard.view"
+  | "leadership.executive.view"
+  | "leadership.administration.view"
+  | "leadership.academics.view"
+  | "leadership.student_affairs.view"
+  | "leadership.decisions.manage"
+  | "leadership.directives.manage"
+  | "leadership.meetings.view"
+  | "leadership.meetings.manage"
+  | "leadership.meetings.secretariat"
+  | "leadership.meetings.approve"
+  | "leadership.correspondence.manage"
+  | "leadership.secretariat.manage"
+  | "leadership.reports.view"
   | "departments.view"
   | "departments.create"
   | "departments.update"
@@ -20,6 +33,7 @@ export type PermissionCode =
   | "departments.review_results"
   | "departments.manage_workplans"
   | "departments.approve_workplans"
+  | "departments.meetings.secretariat"
   | "departments.manage_meetings"
   | "departments.manage_documents"
   | "departments.view_quality"
@@ -82,15 +96,101 @@ export const INSTITUTION_ROLE_TEMPLATES: Record<string, RoleTemplate> = {
     code: "principal",
     name: "Principal",
     hierarchyLevel: 100,
-    permissions: ["*"],
-    dashboardRoute: "/app/dashboard",
+    permissions: [
+      "leadership.dashboard.view",
+      "leadership.executive.view",
+      "leadership.decisions.manage",
+      "leadership.directives.manage",
+      "leadership.meetings.manage",
+      "leadership.meetings.approve",
+      "leadership.correspondence.manage",
+      "leadership.reports.view",
+    ],
+    dashboardRoute: "/app/leadership",
   },
   deputy_principal: {
     code: "deputy_principal",
     name: "Deputy Principal",
     hierarchyLevel: 90,
-    permissions: ["*"],
-    dashboardRoute: "/app/dashboard",
+    permissions: [
+      "leadership.dashboard.view",
+      "leadership.reports.view",
+    ],
+    dashboardRoute: "/app/leadership",
+  },
+  deputy_principal_administration: {
+    code: "deputy_principal_administration",
+    name: "Deputy Principal – Administration",
+    hierarchyLevel: 85,
+    permissions: [
+      "leadership.dashboard.view",
+      "leadership.administration.view",
+      "leadership.reports.view",
+    ],
+    dashboardRoute: "/app/leadership",
+  },
+  deputy_principal_academics: {
+    code: "deputy_principal_academics",
+    name: "Deputy Principal – Academics",
+    hierarchyLevel: 85,
+    permissions: [
+      "leadership.dashboard.view",
+      "leadership.academics.view",
+      "leadership.reports.view",
+    ],
+    dashboardRoute: "/app/leadership",
+  },
+  dean_of_students: {
+    code: "dean_of_students",
+    name: "Dean of Students",
+    hierarchyLevel: 80,
+    permissions: [
+      "leadership.dashboard.view",
+      "leadership.student_affairs.view",
+      "leadership.reports.view",
+    ],
+    dashboardRoute: "/app/leadership",
+  },
+  principal_secretary: {
+    code: "principal_secretary",
+    name: "Principal's Secretary",
+    hierarchyLevel: 60,
+    permissions: [
+      "leadership.secretariat.manage",
+      "leadership.meetings.secretariat",
+      "leadership.correspondence.manage",
+    ],
+    dashboardRoute: "/app/leadership",
+  },
+  administrative_secretary: {
+    code: "administrative_secretary",
+    name: "Administrative Secretary",
+    hierarchyLevel: 55,
+    permissions: [
+      "leadership.secretariat.manage",
+      "leadership.meetings.secretariat",
+      "leadership.correspondence.manage",
+    ],
+    dashboardRoute: "/app/leadership",
+  },
+  academic_secretary: {
+    code: "academic_secretary",
+    name: "Academic Secretary",
+    hierarchyLevel: 55,
+    permissions: [
+      "leadership.secretariat.manage",
+      "leadership.meetings.secretariat",
+      "leadership.correspondence.manage",
+      "leadership.academics.view",
+    ],
+    dashboardRoute: "/app/leadership",
+  },
+  departmental_secretary: {
+    code: "departmental_secretary",
+    name: "Departmental Secretary",
+    hierarchyLevel: 50,
+    permissions: ["departments.view", "departments.meetings.secretariat", "departments.manage_documents"],
+    dashboardRoute: "/app/departments",
   },
   registrar: {
     code: "registrar",
@@ -255,7 +355,6 @@ export const INSTITUTION_ROLE_TEMPLATES: Record<string, RoleTemplate> = {
 
 export function hasPermission(membership: TenantMembership | null, permission: PermissionCode): boolean {
   if (!membership || membership.status !== "active") return false;
-  if (membership.permissions.includes("*")) return true;
   return membership.permissions.includes(permission);
 }
 

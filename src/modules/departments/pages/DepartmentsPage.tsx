@@ -474,7 +474,7 @@ export function DepartmentsPage() {
                 userId={session?.userId ?? ""}
                 assignments={staffAssignmentsQuery.data ?? []}
                 canViewWorkspace={canViewWorkspace}
-                canManageMeetings={can("departments.manage_meetings") || can("institution.structure.manage")}
+                canManageMeetings={can("departments.meetings.secretariat") || can("departments.manage_meetings") || can("institution.structure.manage")}
                 canManageWorkplans={can("departments.manage_workplans") || can("institution.structure.manage")}
                 canApproveWorkplans={can("departments.approve_workplans") || can("institution.structure.manage")}
                 canViewQuality={can("departments.view_quality") || can("institution.structure.manage")}

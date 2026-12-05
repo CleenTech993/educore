@@ -1,6 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AuthProvider } from "../core/auth/AuthContext";
+import { AuthProvider, useAuth } from "../core/auth/AuthContext";
 import { LoginPage } from "../core/auth/LoginPage";
 import { ProtectedRoute } from "../core/auth/ProtectedRoute";
 import { AppShell } from "../shared/layouts/AppShell";
@@ -37,6 +37,7 @@ import { ReportsPage } from "../modules/reports/pages/ReportsPage";
 import { StudentPortalPage } from "../modules/student-portal/pages/StudentPortalPage";
 import { TrainerPortalPage } from "../modules/trainer-portal/pages/TrainerPortalPage";
 import { GuardianPortalPage } from "../modules/guardian-portal/pages/GuardianPortalPage";
+import { LeadershipWorkspacePage } from "../modules/institutions/pages/LeadershipWorkspacePage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -46,6 +47,26 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+function InstitutionHomeRedirect() {
+  const { can } = useAuth();
+  const leadershipPermissions = [
+    "leadership.dashboard.view",
+    "leadership.executive.view",
+    "leadership.administration.view",
+    "leadership.academics.view",
+    "leadership.student_affairs.view",
+    "leadership.decisions.manage",
+    "leadership.directives.manage",
+    "leadership.meetings.manage",
+    "leadership.meetings.secretariat",
+    "leadership.meetings.approve",
+    "leadership.secretariat.manage",
+    "leadership.correspondence.manage",
+  ] as const;
+  const hasLeadershipAccess = leadershipPermissions.some((permission) => can(permission));
+  return <Navigate to={hasLeadershipAccess ? "/app/leadership" : "/app/dashboard"} replace />;
+}
 
 export function App() {
   return (
@@ -95,6 +116,7 @@ export function App() {
               }
             >
               <Route path="dashboard" element={<InstitutionDashboardPage />} />
+              <Route path="leadership" element={<LeadershipWorkspacePage />} />
               <Route path="institution" element={<InstitutionSetupPage />} />
               <Route path="departments" element={<DepartmentsPage />} />
               <Route path="facilities" element={<FacilitiesMaintenancePage />} />
@@ -122,7 +144,7 @@ export function App() {
               <Route path="student-portal" element={<StudentPortalPage />} />
               <Route path="trainer-portal" element={<TrainerPortalPage />} />
               <Route path="guardian-portal" element={<GuardianPortalPage />} />
-              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route index element={<InstitutionHomeRedirect />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

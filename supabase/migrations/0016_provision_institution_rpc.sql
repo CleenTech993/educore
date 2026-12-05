@@ -11,9 +11,23 @@ VALUES
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO public.permissions (code, module_code, action, description, is_sensitive) VALUES
-  ('*', 'core', 'all', 'Full institutional administrator authority', true),
+  ('legacy.all_permissions.disabled', 'core', 'disabled', 'Disabled legacy wildcard; assign explicit permissions instead', true),
   ('institution.settings.update', 'institutions', 'update', 'Update institution profile, branding and configuration', false),
   ('institution.structure.manage', 'institutions', 'manage', 'Manage campuses, departments and facilities', false),
+  ('leadership.dashboard.view', 'leadership', 'view_dashboard', 'View authorized leadership dashboard aggregates', false),
+  ('leadership.executive.view', 'leadership', 'view_executive', 'View executive oversight summaries', false),
+  ('leadership.administration.view', 'leadership', 'view_administration', 'View administrative oversight summaries', false),
+  ('leadership.academics.view', 'leadership', 'view_academics', 'View academic leadership summaries', false),
+  ('leadership.student_affairs.view', 'leadership', 'view_student_affairs', 'View student affairs summaries', false),
+  ('leadership.decisions.manage', 'leadership', 'manage_decisions', 'Record and track authorized executive decisions', true),
+  ('leadership.directives.manage', 'leadership', 'manage_directives', 'Issue and review institutional directives', true),
+  ('leadership.meetings.view', 'leadership', 'view_meetings', 'View authorized institutional meeting records', false),
+  ('leadership.meetings.manage', 'leadership', 'manage_meetings', 'Manage authorized institutional meetings and resolutions', true),
+  ('leadership.meetings.secretariat', 'leadership', 'manage_office_meetings', 'Schedule and maintain meetings scoped to an assigned office', true),
+  ('leadership.meetings.approve', 'leadership', 'approve_meetings', 'Approve institutional meeting minutes and resolutions', true),
+  ('leadership.correspondence.manage', 'leadership', 'manage_correspondence', 'Manage authorized institutional correspondence', true),
+  ('leadership.secretariat.manage', 'leadership', 'manage_secretariat', 'Manage assigned office registry and secretarial records', true),
+  ('leadership.reports.view', 'leadership', 'view_reports', 'Generate authorized leadership reports', false),
   ('rbac.members.read', 'core', 'read', 'View institution members', false),
   ('rbac.members.manage', 'core', 'manage', 'Invite, assign roles and revoke members', true),
   ('rbac.roles.manage', 'core', 'manage', 'Create and edit custom institutional roles', true),
@@ -150,8 +164,15 @@ DECLARE
   v_contact_uid UUID;
   v_perm_id UUID;
   v_roles CONSTANT JSONB := '[
-    {"code":"principal","name":"Principal","hierarchy":100,"perms":["*"]},
-    {"code":"deputy_principal","name":"Deputy Principal","hierarchy":90,"perms":["*"]},
+    {"code":"principal","name":"Principal","hierarchy":100,"perms":["leadership.dashboard.view","leadership.executive.view","leadership.decisions.manage","leadership.directives.manage","leadership.meetings.manage","leadership.meetings.approve","leadership.correspondence.manage","leadership.reports.view"]},
+    {"code":"deputy_principal","name":"Deputy Principal","hierarchy":90,"perms":["leadership.dashboard.view","leadership.reports.view"]},
+    {"code":"deputy_principal_administration","name":"Deputy Principal – Administration","hierarchy":85,"perms":["leadership.dashboard.view","leadership.administration.view","leadership.reports.view"]},
+    {"code":"deputy_principal_academics","name":"Deputy Principal – Academics","hierarchy":85,"perms":["leadership.dashboard.view","leadership.academics.view","leadership.reports.view"]},
+    {"code":"dean_of_students","name":"Dean of Students","hierarchy":80,"perms":["leadership.dashboard.view","leadership.student_affairs.view","leadership.reports.view"]},
+    {"code":"principal_secretary","name":"Principal's Secretary","hierarchy":60,"perms":["leadership.secretariat.manage","leadership.meetings.secretariat","leadership.correspondence.manage"]},
+    {"code":"administrative_secretary","name":"Administrative Secretary","hierarchy":55,"perms":["leadership.secretariat.manage","leadership.meetings.secretariat","leadership.correspondence.manage"]},
+    {"code":"academic_secretary","name":"Academic Secretary","hierarchy":55,"perms":["leadership.secretariat.manage","leadership.meetings.secretariat","leadership.correspondence.manage","leadership.academics.view"]},
+    {"code":"departmental_secretary","name":"Departmental Secretary","hierarchy":50,"perms":["departments.view","departments.meetings.secretariat","departments.manage_documents"]},
     {"code":"registrar","name":"Registrar","hierarchy":80,"perms":["admissions.configure","admissions.read","admissions.review","admissions.approve","students.read","students.manage","documents.read","reports.read"]},
     {"code":"academic_registrar","name":"Academic Registrar","hierarchy":80,"perms":["academics.configure","academics.programmes.manage","academics.curriculum.manage","academics.cohorts.manage","exams.results.read","exams.results.approve","graduation.manage","reports.read"]},
     {"code":"hod","name":"Head of Department","hierarchy":70,"perms":["students.read","cbet.assess","cbet.moderate","exams.results.read","timetable.manage","attendance.mark","reports.read"]},

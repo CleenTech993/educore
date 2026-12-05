@@ -220,6 +220,7 @@ DECLARE
     'departments.review_results',
     'departments.manage_workplans',
     'departments.approve_workplans',
+    'departments.meetings.secretariat',
     'departments.manage_meetings',
     'departments.manage_documents',
     'departments.view_quality',

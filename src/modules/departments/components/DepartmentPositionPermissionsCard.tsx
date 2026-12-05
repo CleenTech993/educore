@@ -28,6 +28,7 @@ const DEPARTMENT_PERMISSION_OPTIONS = [
   ["departments.review_results", "Review results and submit recommendations"],
   ["departments.manage_workplans", "Manage work plans and tasks"],
   ["departments.approve_workplans", "Approve or return submitted work plans"],
+  ["departments.meetings.secretariat", "Schedule departmental meetings and maintain minutes and action items"],
   ["departments.manage_meetings", "Manage meetings and action items"],
   ["departments.manage_documents", "Manage departmental documents"],
   ["departments.view_quality", "View quality reviews and findings"],

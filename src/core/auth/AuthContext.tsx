@@ -201,9 +201,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           roleName: role?.name ?? "Staff",
           roleCodes,
           roleNames: [role?.name ?? "Staff", ...extraRoles.map((assignedRole) => assignedRole.name)],
-          permissions: roleCodes.some((code) => code === "principal" || code === "deputy_principal")
-            ? ["*"]
-            : effectivePermissions,
+          permissions: effectivePermissions,
           status: row.status as TenantMembership["status"],
           isDefault: Boolean(row.is_default),
           scopedCampusId: row.scoped_campus_id ? String(row.scoped_campus_id) : undefined,
