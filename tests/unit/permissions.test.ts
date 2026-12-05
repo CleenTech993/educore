@@ -50,6 +50,18 @@ describe("role permission checks", () => {
     }, "welfare.confidential.manage")).toBe(false);
   });
 
+  it("uses the fixed least-privilege template for an institution administrator if permission rows fail to load", () => {
+    const institutionAdmin = {
+      ...membership,
+      roleCode: "institution_administrator",
+      permissions: [],
+    };
+
+    expect(hasPermission(institutionAdmin, "rbac.members.read")).toBe(true);
+    expect(hasPermission(institutionAdmin, "institution.structure.manage")).toBe(true);
+    expect(hasPermission(institutionAdmin, "finance.read")).toBe(false);
+  });
+
   it("keeps institutional leadership roles explicitly scoped", () => {
     const principalPermissions = INSTITUTION_ROLE_TEMPLATES.principal.permissions;
     const academicDeputyPermissions = INSTITUTION_ROLE_TEMPLATES.deputy_principal_academics.permissions;

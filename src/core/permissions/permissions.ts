@@ -481,7 +481,9 @@ export const INSTITUTION_ROLE_TEMPLATES: Record<string, RoleTemplate> = {
 
 export function hasPermission(membership: TenantMembership | null, permission: PermissionCode): boolean {
   if (!membership || membership.status !== "active") return false;
-  return membership.permissions.includes(permission);
+  if (membership.permissions.includes(permission)) return true;
+  return membership.roleCode === "institution_administrator"
+    && INSTITUTION_ROLE_TEMPLATES.institution_administrator.permissions.includes(permission);
 }
 
 export function assertPermission(
