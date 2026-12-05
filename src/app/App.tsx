@@ -15,6 +15,8 @@ import { FacilitiesMaintenancePage } from "../modules/institutions/pages/Facilit
 import { TransportPage } from "../modules/institutions/pages/TransportPage";
 import { IctHelpdeskPage } from "../modules/institutions/pages/IctHelpdeskPage";
 import { StaffManagementPage } from "../modules/institutions/pages/StaffManagementPage";
+import { InstitutionAuditLogsPage } from "../modules/institutions/pages/InstitutionAuditLogsPage";
+import { InstitutionAdminDashboardPage } from "../modules/institutions/pages/InstitutionAdminDashboardPage";
 import { InstitutionWorkflowsPage } from "../modules/institutions/pages/InstitutionWorkflowsPage";
 import { InstitutionWebsitePage } from "../modules/institutions/pages/InstitutionWebsitePage";
 import { AdmissionsPage } from "../modules/admissions/pages/AdmissionsPage";
@@ -157,6 +159,8 @@ export function App() {
               <Route path="transport" element={<TransportPage />} />
               <Route path="ict" element={<IctHelpdeskPage />} />
               <Route path="staff" element={<StaffManagementPage />} />
+              <Route path="audit" element={<InstitutionAuditLogsPage />} />
+              <Route path="admin" element={<InstitutionAdminDashboardPage />} />
               <Route path="workflows" element={<InstitutionWorkflowsPage />} />
               <Route path="admissions" element={<AdmissionsPage />} />
               <Route path="students" element={<StudentsPage />} />

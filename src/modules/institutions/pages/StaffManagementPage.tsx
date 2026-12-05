@@ -8,10 +8,13 @@ import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Inpu
 import { ErrorState, LoadingState, PermissionDeniedState, SuccessBanner } from "../../../shared/components/PageStates";
 import {
   assignExistingStaffRoles,
+  changeStaffAccountStatus,
+  inviteStaffAccount,
   listAssignableTenantRoles,
   listManageableTenantRoles,
   listRolePermissionCatalog,
   listTenantStaff,
+  listUnlinkedStaffProfiles,
   saveCustomTenantRole,
   type TenantStaffRow,
 } from "../services/staffManagementService";
@@ -21,11 +24,15 @@ export function StaffManagementPage() {
   const tenantId = session?.activeMembership?.tenantId ?? "";
   const canManageStaff = can("rbac.members.manage");
   const canManageRoles = can("rbac.roles.manage");
+  const heldPermissions = new Set<string>(session?.activeMembership?.permissions ?? []);
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [staffProfileId, setStaffProfileId] = useState("");
   const [roleId, setRoleId] = useState("");
   const [additionalRoleIds, setAdditionalRoleIds] = useState<string[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [statusReason, setStatusReason] = useState("");
   const [managedRoleId, setManagedRoleId] = useState("");
   const [managedRoleName, setManagedRoleName] = useState("");
   const [managedRoleDescription, setManagedRoleDescription] = useState("");
@@ -35,6 +42,11 @@ export function StaffManagementPage() {
   const rolesQuery = useQuery({
     queryKey: ["assignable-tenant-roles", tenantId],
     queryFn: () => listAssignableTenantRoles(tenantId),
+    enabled: Boolean(tenantId && canManageStaff),
+  });
+  const unlinkedStaffProfilesQuery = useQuery({
+    queryKey: ["unlinked-staff-profiles", tenantId],
+    queryFn: () => listUnlinkedStaffProfiles(tenantId),
     enabled: Boolean(tenantId && canManageStaff),
   });
   const staffQuery = useQuery({
@@ -65,6 +77,34 @@ export function StaffManagementPage() {
       setFeedback(`Staff role assigned to ${email.trim()}.`);
       setEmail("");
       setAdditionalRoleIds([]);
+      await queryClient.invalidateQueries({ queryKey: ["tenant-staff", tenantId] });
+    },
+  });
+  const inviteMutation = useMutation({
+    mutationFn: () =>
+      inviteStaffAccount({
+        tenantId,
+        email,
+        fullName,
+        primaryRoleId: roleId,
+        additionalRoleIds,
+        staffProfileId: staffProfileId || null,
+      }),
+    onSuccess: async () => {
+      setFeedback(`Invitation sent to ${email.trim()}. The account activates after email confirmation.`);
+      setEmail("");
+      setFullName("");
+      setStaffProfileId("");
+      setAdditionalRoleIds([]);
+      await queryClient.invalidateQueries({ queryKey: ["tenant-staff", tenantId] });
+    },
+  });
+  const statusMutation = useMutation({
+    mutationFn: (params: { membershipId: string; status: "active" | "suspended" | "revoked" }) =>
+      changeStaffAccountStatus({ tenantId, ...params, reason: statusReason }),
+    onSuccess: async () => {
+      setFeedback("Staff institution access status updated and recorded in the audit history.");
+      setStatusReason("");
       await queryClient.invalidateQueries({ queryKey: ["tenant-staff", tenantId] });
     },
   });
@@ -118,9 +158,75 @@ export function StaffManagementPage() {
       header: "Status",
       render: (staff) => (
         <span className={staff.status === "active" ? "text-emerald-700" : "text-amber-700"}>
-          {staff.status === "active" ? "Active" : "Awaiting account activation"}
+            {{
+              active: "Active",
+              invited: "Awaiting account activation",
+              suspended: "Suspended",
+              revoked: "Revoked",
+            }[staff.status]}
         </span>
       ),
+    },
+    {
+        key: "access",
+        header: "Access controls",
+        render: (staff) => {
+          const protectedRoles = [
+            "institution_administrator",
+            "principal",
+            "deputy_principal",
+            "student",
+            "guardian",
+          ];
+          if (protectedRoles.includes(staff.role_code)) {
+            return <span className="text-xs text-slate-500">Managed separately</span>;
+          }
+          return (
+            <div className="flex flex-wrap gap-1">
+              {staff.status === "active" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!statusReason.trim() || statusMutation.isPending}
+                  onClick={() => statusMutation.mutate({ membershipId: staff.membership_id, status: "suspended" })}
+                >
+                  Suspend
+                </Button>
+              )}
+              {staff.status === "suspended" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!statusReason.trim() || statusMutation.isPending}
+                  onClick={() => statusMutation.mutate({ membershipId: staff.membership_id, status: "active" })}
+                >
+                  Reactivate
+                </Button>
+              )}
+              {staff.status !== "revoked" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={!statusReason.trim() || statusMutation.isPending}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `Revoke ${staff.full_name}'s institution membership? This does not delete their account or historical records.`
+                      )
+                    ) {
+                      statusMutation.mutate({ membershipId: staff.membership_id, status: "revoked" });
+                    }
+                  }}
+                >
+                  Revoke institution access
+                </Button>
+              )}
+            </div>
+          );
+        },
     },
   ];
 
@@ -136,29 +242,35 @@ export function StaffManagementPage() {
         <div>
           <h1 className="text-xl font-bold">Staff &amp; Role Management</h1>
           <p className="mt-1 text-xs text-slate-500">
-            Manage institution role definitions and assign roles to verified staff accounts.
+            Manage institution roles, existing staff access, and secure account invitations.
           </p>
         </div>
 
         {feedback && <SuccessBanner message={feedback} />}
-        {(assignMutation.error || roleMutation.error) && (
+        {(assignMutation.error || inviteMutation.error || statusMutation.error || roleMutation.error) && (
           <ErrorState
             error={
               assignMutation.error instanceof Error
                 ? assignMutation.error.message
+                : inviteMutation.error instanceof Error
+                ? inviteMutation.error.message
+                : statusMutation.error instanceof Error
+                ? statusMutation.error.message
                 : roleMutation.error instanceof Error
                 ? roleMutation.error.message
                 : "Could not complete the staff or role operation."
             }
           />
         )}
-        {(rolesQuery.error || staffQuery.error || managedRolesQuery.error || permissionCatalogQuery.error) && (
+        {(rolesQuery.error || staffQuery.error || unlinkedStaffProfilesQuery.error || managedRolesQuery.error || permissionCatalogQuery.error) && (
           <ErrorState
             error={
               rolesQuery.error instanceof Error
                 ? rolesQuery.error.message
                 : staffQuery.error instanceof Error
                 ? staffQuery.error.message
+                : unlinkedStaffProfilesQuery.error instanceof Error
+                ? unlinkedStaffProfilesQuery.error.message
                 : managedRolesQuery.error instanceof Error
                 ? managedRolesQuery.error.message
                 : permissionCatalogQuery.error instanceof Error
@@ -242,6 +354,12 @@ export function StaffManagementPage() {
                           type="checkbox"
                           checked={managedRolePermissions.includes(permission.code)}
                           onChange={() => togglePermission(permission.code)}
+                          disabled={!heldPermissions.has(permission.code) && !managedRolePermissions.includes(permission.code)}
+                          title={
+                            heldPermissions.has(permission.code)
+                              ? undefined
+                              : "You can only grant permissions that you currently hold."
+                          }
                           className="mt-0.5"
                         />
                         <span>
@@ -287,13 +405,12 @@ export function StaffManagementPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><UserPlus className="h-4 w-4" /> Assign a staff role</CardTitle>
             <CardDescription>
-              Enter the email used by the staff member&apos;s verified EduCore account. Choose a primary role and any additional roles. Principal, deputy principal, student, and guardian roles are managed separately.
-              Assigning an existing staff account replaces its current primary and additional role set.
+              Assign roles to a verified account or invite a new staff member. Institution Administrator, Principal, deputy principal, student, and guardian roles require separate approval workflows.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form
-              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end"
+              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
               onSubmit={(event) => {
                 event.preventDefault();
                 setFeedback(null);
@@ -301,7 +418,7 @@ export function StaffManagementPage() {
               }}
             >
               <div className="space-y-1.5">
-                <Label htmlFor="staff-email">Staff account email</Label>
+                <Label htmlFor="staff-email">Staff email</Label>
                 <Input
                   id="staff-email"
                   type="email"
@@ -310,6 +427,16 @@ export function StaffManagementPage() {
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                   placeholder="staff@school.ac.ke"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="staff-full-name">Full name (required for invitations)</Label>
+                <Input
+                  id="staff-full-name"
+                  autoComplete="name"
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                  placeholder="Staff member name"
                 />
               </div>
               <div className="space-y-1.5">
@@ -350,12 +477,48 @@ export function StaffManagementPage() {
                 </Select>
                 <p className="text-[11px] text-slate-500">Use Ctrl or Command to select multiple roles.</p>
               </div>
-              <Button type="submit" disabled={!roleId || assignMutation.isPending || rolesQuery.isLoading}>
-                {assignMutation.isPending ? "Assigning..." : "Assign Roles"}
-              </Button>
+              <div className="space-y-1.5">
+                <Label htmlFor="staff-profile">Link existing HR staff record (optional)</Label>
+                <Select
+                  id="staff-profile"
+                  value={staffProfileId}
+                  onChange={(event) => setStaffProfileId(event.target.value)}
+                  disabled={unlinkedStaffProfilesQuery.isLoading}
+                >
+                  <option value="">Do not link an HR record</option>
+                  {(unlinkedStaffProfilesQuery.data ?? []).map((staff) => (
+                    <option key={staff.id} value={staff.id}>
+                      {staff.staff_number} · {staff.full_name} · {staff.job_title}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="flex flex-wrap items-end gap-2">
+                <Button type="submit" disabled={!roleId || assignMutation.isPending || rolesQuery.isLoading}>
+                  {assignMutation.isPending ? "Assigning..." : "Assign Existing Account"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={
+                    !roleId ||
+                    !email.trim() ||
+                    !fullName.trim() ||
+                    inviteMutation.isPending ||
+                    rolesQuery.isLoading ||
+                    unlinkedStaffProfilesQuery.isLoading
+                  }
+                  onClick={() => {
+                    setFeedback(null);
+                    inviteMutation.mutate();
+                  }}
+                >
+                  {inviteMutation.isPending ? "Sending invitation..." : "Invite New Staff"}
+                </Button>
+              </div>
             </form>
             <p className="mt-3 text-[11px] text-slate-500">
-              For security, you can only assign roles below your own authority level. Suspended or revoked accounts cannot be reassigned here.
+              Invitations are sent through Supabase Auth and activate after email confirmation. Role assignments must be below your own authority level; suspended or revoked accounts cannot be reassigned here.
             </p>
           </CardContent>
         </Card>}
@@ -363,9 +526,21 @@ export function StaffManagementPage() {
         {canManageStaff && <Card>
           <CardHeader>
             <CardTitle>Institution staff</CardTitle>
-            <CardDescription>Active and invited staff memberships for this institution.</CardDescription>
+            <CardDescription>
+              Staff accounts, including suspended and revoked access. Access changes require a reason and are audited. Revoking removes institution membership access but does not delete the user's account or records.
+            </CardDescription>
           </CardHeader>
           <CardContent>
+            <div className="mb-4 max-w-xl space-y-1.5">
+              <Label htmlFor="staff-status-reason">Reason for access changes</Label>
+              <Input
+                id="staff-status-reason"
+                maxLength={500}
+                value={statusReason}
+                onChange={(event) => setStatusReason(event.target.value)}
+                placeholder="Required for suspension, reactivation, or revocation"
+              />
+            </div>
             {staffQuery.isLoading ? (
               <LoadingState message="Loading institution staff..." />
             ) : (

@@ -14,8 +14,8 @@ interface ProvisionPayload {
 }
 
 const DEFAULT_ROLES = [
-  { code: "principal", name: "Principal", hierarchy: 100, perms: ["*"] },
-  { code: "deputy_principal", name: "Deputy Principal", hierarchy: 90, perms: ["*"] },
+  { code: "principal", name: "Principal", hierarchy: 100, perms: ["leadership.dashboard.view", "leadership.executive.view", "leadership.decisions.manage", "leadership.directives.manage", "leadership.meetings.manage", "leadership.meetings.approve", "leadership.correspondence.manage", "leadership.reports.view"] },
+  { code: "deputy_principal", name: "Deputy Principal", hierarchy: 90, perms: ["leadership.dashboard.view", "leadership.reports.view"] },
   { code: "registrar", name: "Registrar", hierarchy: 80, perms: ["admissions.configure", "admissions.read", "admissions.review", "admissions.approve", "students.read", "students.manage", "documents.read", "reports.read"] },
   { code: "academic_registrar", name: "Academic Registrar", hierarchy: 80, perms: ["academics.configure", "academics.programmes.manage", "academics.curriculum.manage", "academics.cohorts.manage", "exams.results.read", "exams.results.approve", "graduation.manage", "reports.read"] },
   { code: "hod", name: "Head of Department", hierarchy: 70, perms: ["students.read", "cbet.assess", "cbet.moderate", "exams.results.read", "timetable.manage", "attendance.mark", "reports.read"] },

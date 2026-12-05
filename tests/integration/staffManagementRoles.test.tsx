@@ -7,10 +7,13 @@ import type { TenantMembership } from "../../src/core/tenancy/types";
 import { StaffManagementPage } from "../../src/modules/institutions/pages/StaffManagementPage";
 import {
   assignExistingStaffRoles,
+  changeStaffAccountStatus,
+  inviteStaffAccount,
   listAssignableTenantRoles,
   listManageableTenantRoles,
   listRolePermissionCatalog,
   listTenantStaff,
+  listUnlinkedStaffProfiles,
   saveCustomTenantRole,
 } from "../../src/modules/institutions/services/staffManagementService";
 
@@ -20,10 +23,13 @@ vi.mock("../../src/core/auth/AuthContext", () => ({
 
 vi.mock("../../src/modules/institutions/services/staffManagementService", () => ({
   assignExistingStaffRoles: vi.fn(),
+  changeStaffAccountStatus: vi.fn(),
+  inviteStaffAccount: vi.fn(),
   listAssignableTenantRoles: vi.fn(),
   listManageableTenantRoles: vi.fn(),
   listRolePermissionCatalog: vi.fn(),
   listTenantStaff: vi.fn(),
+  listUnlinkedStaffProfiles: vi.fn(),
   saveCustomTenantRole: vi.fn(),
 }));
 
@@ -33,7 +39,7 @@ const roleManagerMembership: TenantMembership = {
   userId: "principal-id",
   roleCode: "principal",
   roleName: "Principal",
-  permissions: [],
+  permissions: ["rbac.roles.manage", "finance.read"],
   status: "active",
   isDefault: true,
   institution: {
@@ -99,6 +105,7 @@ describe("custom institutional role management", () => {
       },
     ]);
     vi.mocked(listTenantStaff).mockResolvedValue([]);
+    vi.mocked(listUnlinkedStaffProfiles).mockResolvedValue([]);
   });
 
   it("lets a role manager create a custom role with explicit permissions", async () => {
@@ -114,6 +121,7 @@ describe("custom institutional role management", () => {
     fireEvent.change(await screen.findByLabelText("Role name"), {
       target: { value: "Student Finance Officer" },
     });
+
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Create Custom Role" }));
 
@@ -131,6 +139,28 @@ describe("custom institutional role management", () => {
     expect(assignExistingStaffRoles).not.toHaveBeenCalled();
     expect(listAssignableTenantRoles).not.toHaveBeenCalled();
     expect(listTenantStaff).not.toHaveBeenCalled();
+  });
+
+  it("does not let a role manager grant permissions they do not hold", async () => {
+    const auth = mockAuthContext((permission) => permission === "rbac.roles.manage");
+    auth.session.activeMembership = {
+      ...roleManagerMembership,
+      permissions: ["rbac.roles.manage"],
+    };
+    vi.mocked(useAuth).mockReturnValue(auth);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <StaffManagementPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const financePermission = await screen.findByRole("checkbox");
+    expect(financePermission).toBeDisabled();
+    expect(saveCustomTenantRole).not.toHaveBeenCalled();
   });
 
   it("assigns primary and additional roles to a staff account", async () => {
@@ -152,7 +182,7 @@ describe("custom institutional role management", () => {
       </QueryClientProvider>
     );
 
-    fireEvent.change(await screen.findByLabelText("Staff account email"), {
+    fireEvent.change(await screen.findByLabelText("Staff email"), {
       target: { value: "staff@school.example" },
     });
     fireEvent.change(screen.getByLabelText("Primary institution role"), {
@@ -163,7 +193,7 @@ describe("custom institutional role management", () => {
       option.selected = option.value === "role-library";
     }
     fireEvent.change(additionalRoles);
-    fireEvent.click(screen.getByRole("button", { name: "Assign Roles" }));
+    fireEvent.click(screen.getByRole("button", { name: "Assign Existing Account" }));
 
     await waitFor(() => {
       expect(assignExistingStaffRoles).toHaveBeenCalledWith({
@@ -171,6 +201,101 @@ describe("custom institutional role management", () => {
         email: "staff@school.example",
         primaryRoleId: "role-finance",
         additionalRoleIds: ["role-library"],
+      });
+    });
+  });
+
+  it("invites a new staff account and links an existing HR record", async () => {
+    vi.mocked(useAuth).mockReturnValue(
+      mockAuthContext((permission) => permission === "rbac.members.manage")
+    );
+    vi.mocked(listAssignableTenantRoles).mockResolvedValue([
+      { id: "role-trainer", code: "trainer", name: "Trainer", hierarchy_level: 20 },
+    ]);
+    vi.mocked(listUnlinkedStaffProfiles).mockResolvedValue([
+      {
+        id: "staff-profile-id",
+        staff_number: "STAFF-001",
+        full_name: "New Trainer",
+        email: "trainer@school.example",
+        job_title: "Trainer",
+      },
+    ]);
+    vi.mocked(inviteStaffAccount).mockResolvedValue(undefined);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <StaffManagementPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    fireEvent.change(await screen.findByLabelText("Staff email"), {
+      target: { value: "trainer@school.example" },
+    });
+    fireEvent.change(screen.getByLabelText("Full name (required for invitations)"), {
+      target: { value: "New Trainer" },
+    });
+    fireEvent.change(screen.getByLabelText("Link existing HR staff record (optional)"), {
+      target: { value: "staff-profile-id" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Invite New Staff" }));
+
+    await waitFor(() => {
+      expect(inviteStaffAccount).toHaveBeenCalledWith({
+        tenantId: "tenant-id",
+        email: "trainer@school.example",
+        fullName: "New Trainer",
+        primaryRoleId: "role-trainer",
+        additionalRoleIds: [],
+        staffProfileId: "staff-profile-id",
+      });
+    });
+  });
+
+  it("suspends staff access with a required reason", async () => {
+    vi.mocked(useAuth).mockReturnValue(
+      mockAuthContext((permission) => permission === "rbac.members.manage")
+    );
+    vi.mocked(listTenantStaff).mockResolvedValue([
+      {
+        membership_id: "staff-membership-id",
+        user_id: "staff-user-id",
+        email: "staff@school.example",
+        full_name: "School Staff",
+        role_id: "role-trainer",
+        role_code: "trainer",
+        role_name: "Trainer",
+        role_names: ["Trainer"],
+        status: "active",
+      },
+    ]);
+    vi.mocked(changeStaffAccountStatus).mockResolvedValue(undefined);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <StaffManagementPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const suspendButton = await screen.findByRole("button", { name: "Suspend" });
+    expect(suspendButton).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Reason for access changes"), {
+      target: { value: "Employment temporarily suspended" },
+    });
+    fireEvent.click(suspendButton);
+
+    await waitFor(() => {
+      expect(changeStaffAccountStatus).toHaveBeenCalledWith({
+        tenantId: "tenant-id",
+        membershipId: "staff-membership-id",
+        status: "suspended",
+        reason: "Employment temporarily suspended",
       });
     });
   });

@@ -49,6 +49,7 @@ export type PermissionCode =
   | "rbac.members.manage"
   | "rbac.roles.manage"
   | "audit.read"
+  | "audit.export"
   | "admissions.configure"
   | "admissions.read"
   | "admissions.create"
@@ -119,6 +120,21 @@ export interface RoleTemplate {
 }
 
 export const INSTITUTION_ROLE_TEMPLATES: Record<string, RoleTemplate> = {
+  institution_administrator: {
+    code: "institution_administrator",
+    name: "Institution Administrator",
+    hierarchyLevel: 95,
+    permissions: [
+      "rbac.members.read",
+      "rbac.members.manage",
+      "rbac.roles.manage",
+      "institution.settings.update",
+      "institution.structure.manage",
+      "audit.read",
+      "audit.export",
+    ],
+    dashboardRoute: "/app/dashboard",
+  },
   principal: {
     code: "principal",
     name: "Principal",

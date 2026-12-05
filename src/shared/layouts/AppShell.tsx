@@ -27,6 +27,7 @@ import {
   Package,
   Search,
   Shield,
+  ScrollText,
   Sprout,
   Sun,
   Trophy,
@@ -109,6 +110,8 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/app/transport", label: "Transport", moduleCode: "institutions", icon: <Bus className="h-4 w-4" />, requiredPermission: "institution.structure.manage" },
   { to: "/app/ict", label: "ICT & Helpdesk", moduleCode: "institutions", icon: <LifeBuoy className="h-4 w-4" />, requiredPermission: "institution.structure.manage" },
   { to: "/app/staff", label: "Staff & Roles", moduleCode: "institutions", icon: <Users className="h-4 w-4" />, requiredPermission: ["rbac.members.manage", "rbac.roles.manage"] },
+  { to: "/app/admin", label: "Administration", moduleCode: "institutions", icon: <Shield className="h-4 w-4" />, requiredPermission: "rbac.members.read" },
+  { to: "/app/audit", label: "Audit Log", moduleCode: "institutions", icon: <ScrollText className="h-4 w-4" />, requiredPermission: "audit.read" },
   { to: "/app/institution", label: "Institution Setup", moduleCode: "institutions", icon: <Building2 className="h-4 w-4" />, requiredPermission: ["institution.settings.update", "institution.structure.manage"] },
   { to: "/app/departments", label: "Departments", moduleCode: "institutions", icon: <Network className="h-4 w-4" />, requiredPermission: ["departments.view", "departments.manage_reports", "institution.structure.manage"] },
 ];
