@@ -8,6 +8,7 @@ import { DataTable, type ColumnDef } from "../../../shared/components/DataTable"
 import { ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
 import { formatKes } from "../../../shared/utilities/cn";
 import { ProcurementLifecycleWorkspace } from "./ProcurementLifecycleWorkspace";
+import { DepartmentAssetApprovalCard } from "../../departments/components/DepartmentAssetApprovalCard";
 import {
   listInventoryItems,
   listInventoryStockMovements,
@@ -335,6 +336,7 @@ export function InventoryProcurementPage() {
             </Card>
           </div>
         )}
+        <DepartmentAssetApprovalCard />
         <ProcurementLifecycleWorkspace />
       </div>
     </ModuleGate>

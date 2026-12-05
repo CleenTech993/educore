@@ -5,6 +5,32 @@ export type PermissionCode =
   | "institution.settings.update"
   | "institution.structure.manage"
   | "institution.workflows.manage"
+  | "departments.view"
+  | "departments.create"
+  | "departments.update"
+  | "departments.archive"
+  | "departments.assign_staff"
+  | "departments.assign_head"
+  | "departments.manage_programmes"
+  | "departments.view_students"
+  | "departments.manage_classes"
+  | "departments.assign_trainers"
+  | "departments.view_attendance"
+  | "departments.view_results"
+  | "departments.review_results"
+  | "departments.manage_workplans"
+  | "departments.approve_workplans"
+  | "departments.manage_meetings"
+  | "departments.manage_documents"
+  | "departments.view_quality"
+  | "departments.manage_quality"
+  | "departments.submit_budget"
+  | "departments.view_budget"
+  | "departments.submit_requisitions"
+  | "departments.approve_requisitions"
+  | "departments.view_assets"
+  | "departments.request_asset_transfer"
+  | "departments.manage_reports"
   | "rbac.members.read"
   | "rbac.members.manage"
   | "rbac.roles.manage"
@@ -117,6 +143,26 @@ export const INSTITUTION_ROLE_TEMPLATES: Record<string, RoleTemplate> = {
       "timetable.manage",
       "attendance.mark",
       "reports.read",
+      "departments.view",
+      "departments.assign_staff",
+      "departments.manage_programmes",
+      "departments.view_students",
+      "departments.manage_classes",
+      "departments.assign_trainers",
+      "departments.view_attendance",
+      "departments.view_results",
+      "departments.review_results",
+      "departments.manage_workplans",
+      "departments.manage_meetings",
+      "departments.manage_documents",
+      "departments.view_quality",
+      "departments.manage_quality",
+      "departments.submit_budget",
+      "departments.view_budget",
+      "departments.submit_requisitions",
+      "departments.view_assets",
+      "departments.request_asset_transfer",
+      "departments.manage_reports",
     ],
     dashboardRoute: "/app/cbet",
   },

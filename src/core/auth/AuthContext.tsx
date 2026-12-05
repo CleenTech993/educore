@@ -99,6 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       let entitlementsByTenant = new Map<string, Array<{ module_code: ModuleCode; is_enabled: boolean }>>();
       const permissionsByRole = new Map<string, string[]>();
       const rolesByMembership = new Map<string, Array<{ roleId: string; code: string; name: string }>>();
+      const departmentPermissionsByTenant = new Map<string, string[]>();
 
       if (tenantIds.length > 0) {
         const { data: entitlementRows, error: entitlementError } = await client
@@ -159,6 +160,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           rolePermissions.push(permission.code);
           permissionsByRole.set(roleId, rolePermissions);
         }
+
+        const { data: departmentPermissionRows, error: departmentPermissionError } = await client.rpc(
+          "list_my_department_permissions"
+        );
+        if (departmentPermissionError) {
+          throw new Error(
+            `Could not load departmental position permissions. Apply migration 0072_department_position_permissions.sql. (${departmentPermissionError.message})`
+          );
+        }
+        for (const row of departmentPermissionRows ?? []) {
+          const tenantId = String((row as Record<string, unknown>).tenant_id);
+          const permissionCode = (row as Record<string, unknown>).permission_code;
+          if (!tenantIds.includes(tenantId) || typeof permissionCode !== "string") continue;
+          const permissions = departmentPermissionsByTenant.get(tenantId) ?? [];
+          permissions.push(permissionCode);
+          departmentPermissionsByTenant.set(tenantId, permissions);
+        }
       }
 
       const memberships: TenantMembership[] = (membershipRows ?? []).map((row: Record<string, unknown>) => {
@@ -168,7 +186,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const roleCodes = [role?.code ?? "staff", ...extraRoles.map((assignedRole) => assignedRole.code)];
         const roleIds = [String(row.role_id), ...extraRoles.map((assignedRole) => assignedRole.roleId)];
         const effectivePermissions = [
-          ...new Set(roleIds.flatMap((roleId) => permissionsByRole.get(roleId) ?? [])),
+          ...new Set([
+            ...roleIds.flatMap((roleId) => permissionsByRole.get(roleId) ?? []),
+            ...(departmentPermissionsByTenant.get(String(row.tenant_id)) ?? []),
+          ]),
         ];
         const ents = entitlementsByTenant.get(String(row.tenant_id)) ?? [];
 

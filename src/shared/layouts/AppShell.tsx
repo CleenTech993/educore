@@ -23,6 +23,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Network,
   Package,
   Search,
   Shield,
@@ -35,6 +36,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../core/auth/AuthContext";
 import type { ModuleCode } from "../../core/tenancy/types";
+import type { PermissionCode } from "../../core/permissions/permissions";
 import { Button, Input, Select } from "../components/ui";
 import { cn } from "../utilities/cn";
 
@@ -43,6 +45,7 @@ interface NavItem {
   label: string;
   moduleCode: ModuleCode;
   icon: React.ReactNode;
+  requiredPermission?: PermissionCode | PermissionCode[];
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -73,10 +76,11 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/app/ict", label: "ICT & Helpdesk", moduleCode: "institutions", icon: <LifeBuoy className="h-4 w-4" /> },
   { to: "/app/staff", label: "Staff & Roles", moduleCode: "institutions", icon: <Users className="h-4 w-4" /> },
   { to: "/app/institution", label: "Institution Setup", moduleCode: "institutions", icon: <Building2 className="h-4 w-4" /> },
+  { to: "/app/departments", label: "Departments", moduleCode: "institutions", icon: <Network className="h-4 w-4" />, requiredPermission: ["departments.view", "departments.manage_reports"] },
 ];
 
 export function AppShell() {
-  const { session, signOut, switchInstitution, moduleActive } = useAuth();
+  const { session, signOut, switchInstitution, moduleActive, can } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -91,10 +95,14 @@ export function AppShell() {
     return NAV_ITEMS.filter((item) => {
       if (!hasActiveInstitutionMembership) return false;
       if (item.moduleCode !== "institutions" && !moduleActive(item.moduleCode)) return false;
+      const requiredPermissions = item.requiredPermission
+        ? Array.isArray(item.requiredPermission) ? item.requiredPermission : [item.requiredPermission]
+        : [];
+      if (requiredPermissions.length && !requiredPermissions.some((permission) => can(permission)) && !can("institution.structure.manage")) return false;
       if (!q) return true;
       return item.label.toLowerCase().includes(q);
     });
-  }, [globalSearch, hasActiveInstitutionMembership, moduleActive]);
+  }, [can, globalSearch, hasActiveInstitutionMembership, moduleActive]);
 
   const toggleTheme = () => {
     const next = !darkMode;

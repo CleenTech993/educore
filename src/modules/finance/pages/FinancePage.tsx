@@ -24,6 +24,7 @@ import { DataTable, type ColumnDef } from "../../../shared/components/DataTable"
 import { ErrorState, LoadingState, SuccessBanner } from "../../../shared/components/PageStates";
 import { formatDateKe, formatKes } from "../../../shared/utilities/cn";
 import { listStudents } from "../../students/services/studentsService";
+import { DepartmentBudgetApprovalCard } from "../../departments/components/DepartmentBudgetApprovalCard";
 import { parseBankStatementCsv, type BankStatementLineInput } from "../services/bankStatementCsv";
 import {
   calculateStudentBalanceSummary,
@@ -1182,6 +1183,8 @@ export function FinancePage() {
           </Select>
         </div>
 
+        <DepartmentBudgetApprovalCard />
+
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><BookOpen className="h-4 w-4" /> Accounting periods & general ledger</CardTitle>
@@ -2115,6 +2118,9 @@ export function FinancePage() {
                 <h3 className="text-sm font-semibold">Expenditure commitments</h3>
                 {selectedBudgetCommitments.map((commitment) => (
                   <div key={commitment.id} className="space-y-3 rounded-md border p-3">
+                    {commitment.description.startsWith("Purchase requisition ") && (
+                      <p className="text-xs text-slate-500">Approval is controlled by the linked procurement workflow. Release this reservation only after the supplier bill has been paid.</p>
+                    )}
                     <div className="flex flex-wrap items-start justify-between gap-3 text-sm">
                       <div>
                         <p className="font-medium">{commitment.account_name} · {commitment.description}</p>
@@ -2126,7 +2132,7 @@ export function FinancePage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <Badge tone={commitment.status === "approved" || commitment.status === "spent" ? "success" : commitment.status === "pending" ? "warning" : "neutral"}>{commitment.status}</Badge>
-                        {commitment.status === "pending" && can("finance.accounting.manage") && (
+                        {commitment.status === "pending" && !commitment.description.startsWith("Purchase requisition ") && can("finance.accounting.manage") && (
                           <>
                             <Button
                               type="button"
@@ -2152,7 +2158,7 @@ export function FinancePage() {
                             >Reject</Button>
                           </>
                         )}
-                        {commitment.status === "approved" && can("finance.accounting.manage") && (
+                        {commitment.status === "approved" && !commitment.description.startsWith("Purchase requisition ") && can("finance.accounting.manage") && (
                           <Button
                             type="button"
                             size="sm"

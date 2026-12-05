@@ -9,6 +9,7 @@ import { LandingPage } from "../modules/platform/pages/LandingPage";
 import { PlatformDashboardPage } from "../modules/platform/pages/PlatformDashboardPage";
 import { InstitutionDashboardPage } from "../modules/institutions/pages/InstitutionDashboardPage";
 import { InstitutionSetupPage } from "../modules/institutions/pages/InstitutionSetupPage";
+import { DepartmentsPage } from "../modules/departments/pages/DepartmentsPage";
 import { FacilitiesMaintenancePage } from "../modules/institutions/pages/FacilitiesMaintenancePage";
 import { TransportPage } from "../modules/institutions/pages/TransportPage";
 import { IctHelpdeskPage } from "../modules/institutions/pages/IctHelpdeskPage";
@@ -95,6 +96,7 @@ export function App() {
             >
               <Route path="dashboard" element={<InstitutionDashboardPage />} />
               <Route path="institution" element={<InstitutionSetupPage />} />
+              <Route path="departments" element={<DepartmentsPage />} />
               <Route path="facilities" element={<FacilitiesMaintenancePage />} />
               <Route path="transport" element={<TransportPage />} />
               <Route path="ict" element={<IctHelpdeskPage />} />
