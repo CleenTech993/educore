@@ -40,6 +40,9 @@ function messageFromError(error: unknown): string {
 export function FacilitiesMaintenancePage() {
   const { session, can, moduleActive } = useAuth();
   const tenantId = session?.activeTenantId ?? "";
+  const [activeWorkspace, setActiveWorkspace] = useState<
+    "overview" | "requests" | "inspections" | "work-orders" | "materials" | "history"
+  >("overview");
   const [pending, setPending] = useState(false);
   const [operationError, setOperationError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -165,6 +168,31 @@ export function FacilitiesMaintenancePage() {
               <KpiCard title="Completed Work Orders" value={completedWorkOrders} icon={<ClipboardCheck className="h-4 w-4" />} />
             </div>
 
+            <div className="sticky top-14 z-10 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex min-w-max gap-2" role="group" aria-label="Facilities workspaces">
+                {([
+                  ["overview", "Overview"],
+                  ["requests", "Service requests"],
+                  ["inspections", "Inspections"],
+                  ["work-orders", "Work orders"],
+                  ["materials", "Materials"],
+                  ["history", "Service history"],
+                ] as const).map(([workspace, label]) => (
+                  <Button
+                    key={workspace}
+                    type="button"
+                    size="sm"
+                    variant={activeWorkspace === workspace ? "default" : "outline"}
+                    aria-pressed={activeWorkspace === workspace}
+                    onClick={() => setActiveWorkspace(workspace)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <section hidden={activeWorkspace !== "overview"} className="space-y-6">
             <Card>
               <CardHeader><CardTitle>Facilities</CardTitle><CardDescription>Maintenance work is linked to an institution-registered facility.</CardDescription></CardHeader>
               <CardContent><DataTable data={dashboard?.facilities ?? []} columns={[
@@ -176,7 +204,9 @@ export function FacilitiesMaintenancePage() {
                 { key: "status", header: "Status", render: (facility) => facility.is_active ? "Active" : "Inactive" },
               ]} exportFilename="facilities.csv" /></CardContent>
             </Card>
+            </section>
 
+            <section hidden={activeWorkspace !== "requests"}>
             <Card>
               <CardHeader><CardTitle>Service requests</CardTitle><CardDescription>Report repairs, inspections, preventive work, safety, cleaning, or other facility needs.</CardDescription></CardHeader>
               <CardContent className="space-y-4">
@@ -195,7 +225,9 @@ export function FacilitiesMaintenancePage() {
                 <DataTable data={requests} columns={requestColumns} exportFilename="facility-service-requests.csv" />
               </CardContent>
             </Card>
+            </section>
 
+            <section hidden={activeWorkspace !== "inspections"}>
             <Card>
               <CardHeader><CardTitle>Inspection records</CardTitle><CardDescription>Record condition, risk, findings, and corrective recommendations before authorizing a work order.</CardDescription></CardHeader>
               <CardContent className="space-y-4">
@@ -228,7 +260,9 @@ export function FacilitiesMaintenancePage() {
                 ]} exportFilename="facility-inspections.csv" />
               </CardContent>
             </Card>
+            </section>
 
+            <section hidden={activeWorkspace !== "work-orders"}>
             <Card>
               <CardHeader><CardTitle>Work orders &amp; completion reports</CardTitle><CardDescription>Only inspected requests can become work orders. Work order status changes and completion notes are retained in service history.</CardDescription></CardHeader>
               <CardContent className="space-y-4">
@@ -278,7 +312,9 @@ export function FacilitiesMaintenancePage() {
                 </div>
               </CardContent>
             </Card>
+            </section>
 
+            <section hidden={activeWorkspace !== "materials"}>
             <Card>
               <CardHeader><CardTitle>Materials used</CardTitle><CardDescription>Material issues go through the store's configured stock-movement approval workflow. Inventory decreases only after final approval, and issued quantities are attached to the work order history.</CardDescription></CardHeader>
               <CardContent className="space-y-4">
@@ -304,7 +340,9 @@ export function FacilitiesMaintenancePage() {
                 <DataTable data={dashboard?.materials ?? []} columns={materialColumns} exportFilename="facility-material-issues.csv" />
               </CardContent>
             </Card>
+            </section>
 
+            <section hidden={activeWorkspace !== "history"}>
             <Card>
               <CardHeader><CardTitle>Service history</CardTitle><CardDescription>Chronological technician assignments, work status, completion notes, and costs.</CardDescription></CardHeader>
               <CardContent>
@@ -312,6 +350,7 @@ export function FacilitiesMaintenancePage() {
                 {inProgressWorkOrders > 0 && <p className="mt-3 text-xs text-slate-500">{inProgressWorkOrders} work order(s) currently in progress.</p>}
               </CardContent>
             </Card>
+            </section>
           </>
         )}
       </div>

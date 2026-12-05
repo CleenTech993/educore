@@ -241,6 +241,7 @@ describe("transport operations", () => {
 
   it("submits a scheduled trip request for an active staff requester", async () => {
     renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Trip requests" }));
     fireEvent.change(await screen.findByLabelText("Requester"), { target: { value: "staff-2" } });
     fireEvent.change(screen.getByLabelText("Purpose"), { target: { value: "Regional training visit" } });
     fireEvent.change(screen.getByLabelText("Origin"), { target: { value: "Main Campus" } });
@@ -266,6 +267,7 @@ describe("transport operations", () => {
 
   it("approves a pending request with an assigned vehicle and driver", async () => {
     renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Approvals & allocation" }));
     fireEvent.change(await screen.findByLabelText("Pending request"), { target: { value: "trip-pending" } });
     fireEvent.change(document.getElementById("transport-approval-vehicle")!, { target: { value: "vehicle-1" } });
     fireEvent.change(screen.getByLabelText("Driver"), { target: { value: "staff-1" } });
@@ -286,6 +288,7 @@ describe("transport operations", () => {
 
   it("records departure and return odometer values for trip mileage", async () => {
     renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Dispatch & returns" }));
     fireEvent.change(await screen.findByLabelText("Approved / active trip"), { target: { value: "trip-approved" } });
     fireEvent.change(screen.getByLabelText("Departure odometer (km)"), { target: { value: "1210" } });
     fireEvent.change(screen.getByLabelText("Dispatch / return note"), { target: { value: "Vehicle checked and dispatched" } });
@@ -303,6 +306,7 @@ describe("transport operations", () => {
 
   it("completes an active trip using a return odometer reading", async () => {
     renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Dispatch & returns" }));
     fireEvent.change(await screen.findByLabelText("Approved / active trip"), { target: { value: "trip-active" } });
     fireEvent.change(screen.getByLabelText("Return odometer (km)"), { target: { value: "1325" } });
     fireEvent.change(screen.getByLabelText("Dispatch / return note"), { target: { value: "Returned to campus" } });
@@ -320,6 +324,7 @@ describe("transport operations", () => {
 
   it("cancels an approved trip with a reason", async () => {
     renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Dispatch & returns" }));
     fireEvent.change(await screen.findByLabelText("Approved trip"), { target: { value: "trip-approved" } });
     fireEvent.change(screen.getByLabelText("Cancellation reason"), { target: { value: "The visit was rescheduled" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel trip" }));
@@ -335,6 +340,7 @@ describe("transport operations", () => {
 
   it("records a vehicle fuel purchase with odometer and receipt details", async () => {
     renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Fuel" }));
     const recordedDate = new Date(Date.now() - 60 * 60 * 1000);
     const recordedAt = new Date(recordedDate.getTime() - recordedDate.getTimezoneOffset() * 60 * 1000)
       .toISOString()
@@ -367,6 +373,7 @@ describe("transport operations", () => {
 
   it("records a vehicle maintenance service and cost", async () => {
     renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Maintenance" }));
     fireEvent.change(await screen.findByLabelText("Service type"), { target: { value: "Brake service" } });
     fireEvent.change(document.getElementById("transport-maintenance-vehicle")!, { target: { value: "vehicle-1" } });
     fireEvent.change(document.getElementById("transport-maintenance-odometer")!, { target: { value: "1200" } });
@@ -384,5 +391,17 @@ describe("transport operations", () => {
       }));
     });
     expect(await screen.findByText("Maintenance record saved.")).toBeTruthy();
+  });
+
+  it("keeps fleet form drafts when switching workspaces", async () => {
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Registration"), { target: { value: "KCC 789D" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Trip requests" }));
+    expect(await screen.findByRole("heading", { name: "Trip requests" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Vehicle register" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Fleet" }));
+    expect(await screen.findByLabelText("Registration")).toHaveValue("KCC 789D");
   });
 });

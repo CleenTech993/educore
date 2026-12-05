@@ -71,6 +71,11 @@ export function InstitutionSetupPage() {
   const membership = session?.activeMembership;
   const tenantId = membership?.tenantId ?? "";
   const slug = membership?.institution.slug ?? "";
+  const canUpdateSettings = can("institution.settings.update");
+  const canManageStructure = can("institution.structure.manage");
+  const [activeWorkspace, setActiveWorkspace] = useState<
+    "website" | "documents" | "payments" | "admissions" | "structure"
+  >(() => (canUpdateSettings ? "website" : "structure"));
   const queryClient = useQueryClient();
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -321,9 +326,9 @@ export function InstitutionSetupPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold">Institution Structure, Website &amp; Theme Customizer</h1>
+            <h1 className="text-xl font-bold">Institution Setup</h1>
             <p className="text-xs text-slate-500">
-              Customize your public school website, theme colors, departments, campuses, workshops &amp; classrooms.
+              Manage the school website, official details, payment settings, admissions, and institution structure.
             </p>
           </div>
           {slug && (
@@ -361,7 +366,35 @@ export function InstitutionSetupPage() {
           <ErrorState error="Failed to load institutional structure records." />
         )}
 
+        <div className="sticky top-14 z-10 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex min-w-max gap-2" role="group" aria-label="Institution setup workspaces">
+            {([
+              ...(canUpdateSettings
+                ? [
+                    ["website", "Website & branding"],
+                    ["documents", "Official details"],
+                    ["payments", "Payments"],
+                    ["admissions", "Admissions"],
+                  ] as const
+                : []),
+              ...(canManageStructure ? [["structure", "Institution structure"]] as const : []),
+            ] as const).map(([workspace, label]) => (
+              <Button
+                key={workspace}
+                type="button"
+                size="sm"
+                variant={activeWorkspace === workspace ? "default" : "outline"}
+                aria-pressed={activeWorkspace === workspace}
+                onClick={() => setActiveWorkspace(workspace)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </div>
+
         {/* Website & Theme Customizer */}
+        <section hidden={activeWorkspace !== "website"}>
         <ModuleGate moduleCode="institutions" requiredPermission="institution.settings.update" moduleTitle="School Website Customizer">
         <Card>
           <CardHeader>
@@ -493,7 +526,9 @@ export function InstitutionSetupPage() {
           </CardContent>
         </Card>
         </ModuleGate>
+        </section>
 
+        <section hidden={activeWorkspace !== "documents"}>
         <ModuleGate moduleCode="institutions" requiredPermission="institution.settings.update" moduleTitle="Document Letterhead">
           <Card>
             <CardHeader>
@@ -564,7 +599,9 @@ export function InstitutionSetupPage() {
             </CardContent>
           </Card>
         </ModuleGate>
+        </section>
 
+        <section hidden={activeWorkspace !== "payments"}>
         <ModuleGate moduleCode="institutions" requiredPermission="institution.settings.update" moduleTitle="M-Pesa Configuration">
           <Card>
             <CardHeader>
@@ -667,7 +704,9 @@ export function InstitutionSetupPage() {
             </CardContent>
           </Card>
         </ModuleGate>
+        </section>
 
+        <section hidden={activeWorkspace !== "admissions"}>
         <ModuleGate moduleCode="institutions" requiredPermission="institution.settings.update" moduleTitle="Admission Fee and Numbering">
           <Card>
             <CardHeader>
@@ -751,11 +790,13 @@ export function InstitutionSetupPage() {
             </CardContent>
           </Card>
         </ModuleGate>
+        </section>
 
-        {(campusesQuery.isLoading || deptsQuery.isLoading) ? (
-          <LoadingState />
-        ) : (
-          <ModuleGate moduleCode="institutions" requiredPermission="institution.structure.manage" moduleTitle="Institution Structure">
+        <section hidden={activeWorkspace !== "structure"}>
+          {(campusesQuery.isLoading || deptsQuery.isLoading) ? (
+            <LoadingState />
+          ) : (
+            <ModuleGate moduleCode="institutions" requiredPermission="institution.structure.manage" moduleTitle="Institution Structure">
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
@@ -847,8 +888,9 @@ export function InstitutionSetupPage() {
           <div className="mt-6">
             <OrganizationStructureManager tenantId={tenantId} />
           </div>
-          </ModuleGate>
-        )}
+            </ModuleGate>
+          )}
+        </section>
       </div>
     </ModuleGate>
   );

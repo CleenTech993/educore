@@ -55,6 +55,9 @@ function formatDateTimeKe(value: string): string {
 export function TransportPage() {
   const { session } = useAuth();
   const tenantId = session?.activeTenantId ?? "";
+  const [activeWorkspace, setActiveWorkspace] = useState<
+    "fleet" | "requests" | "approvals" | "dispatch" | "fuel" | "maintenance" | "utilization"
+  >("fleet");
   const [pending, setPending] = useState(false);
   const [operationError, setOperationError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -209,6 +212,32 @@ export function TransportPage() {
               <KpiCard title="Completed (30 Days)" value={completedTrips30d} icon={<Fuel className="h-4 w-4" />} />
             </div>
 
+            <div className="sticky top-14 z-10 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex min-w-max gap-2" role="group" aria-label="Transport workspaces">
+                {([
+                  ["fleet", "Fleet"],
+                  ["requests", "Trip requests"],
+                  ["approvals", "Approvals & allocation"],
+                  ["dispatch", "Dispatch & returns"],
+                  ["fuel", "Fuel"],
+                  ["maintenance", "Maintenance"],
+                  ["utilization", "Utilization"],
+                ] as const).map(([workspace, label]) => (
+                  <Button
+                    key={workspace}
+                    type="button"
+                    size="sm"
+                    variant={activeWorkspace === workspace ? "default" : "outline"}
+                    aria-pressed={activeWorkspace === workspace}
+                    onClick={() => setActiveWorkspace(workspace)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <section hidden={activeWorkspace !== "fleet"}>
             <Card>
               <CardHeader><CardTitle>Vehicle register</CardTitle><CardDescription>Register fleet vehicles and capture their current odometer reading.</CardDescription></CardHeader>
               <CardContent className="space-y-4">
@@ -241,7 +270,9 @@ export function TransportPage() {
                 </form>
               </CardContent>
             </Card>
+            </section>
 
+            <section hidden={activeWorkspace !== "requests"}>
             <Card>
               <CardHeader><CardTitle>Trip requests</CardTitle><CardDescription>Record a staff request with its route, passenger count, and planned departure/return times.</CardDescription></CardHeader>
               <CardContent className="space-y-4">
@@ -265,7 +296,9 @@ export function TransportPage() {
                 <DataTable data={trips} columns={tripColumns} exportFilename="transport-trip-requests.csv" />
               </CardContent>
             </Card>
+            </section>
 
+            <section hidden={activeWorkspace !== "approvals"}>
             <Card>
               <CardHeader><CardTitle>Trip approvals &amp; allocation</CardTitle><CardDescription>Approval reserves a compatible available vehicle and an active driver for the requested period; overlapping assignments are blocked.</CardDescription></CardHeader>
               <CardContent>
@@ -288,7 +321,9 @@ export function TransportPage() {
                 </form>
               </CardContent>
             </Card>
+            </section>
 
+            <section hidden={activeWorkspace !== "dispatch"} className="space-y-6">
             <Card>
               <CardHeader><CardTitle>Trip dispatch &amp; return</CardTitle><CardDescription>Record departure and return odometer readings to update the vehicle mileage and calculate trip distance.</CardDescription></CardHeader>
               <CardContent>
@@ -329,7 +364,9 @@ export function TransportPage() {
                 </form>
               </CardContent>
             </Card>
+            </section>
 
+            <section hidden={activeWorkspace !== "fuel"}>
             <Card>
               <CardHeader><CardTitle>Fuel &amp; mileage records</CardTitle><CardDescription>Attach fuel purchases to an active trip when applicable. Each record captures receipt details and a non-decreasing odometer reading.</CardDescription></CardHeader>
               <CardContent className="space-y-4">
@@ -363,7 +400,9 @@ export function TransportPage() {
                 <DataTable data={dashboard?.fuel_records ?? []} columns={fuelColumns} exportFilename="transport-fuel-records.csv" />
               </CardContent>
             </Card>
+            </section>
 
+            <section hidden={activeWorkspace !== "maintenance"}>
             <Card>
               <CardHeader><CardTitle>Maintenance &amp; service history</CardTitle><CardDescription>Record service date, odometer, provider, work performed, and cost for each fleet vehicle.</CardDescription></CardHeader>
               <CardContent className="space-y-4">
@@ -387,15 +426,18 @@ export function TransportPage() {
                 <DataTable data={dashboard?.maintenance ?? []} columns={maintenanceColumns} exportFilename="transport-maintenance-history.csv" />
               </CardContent>
             </Card>
+            </section>
 
+            <section hidden={activeWorkspace !== "utilization"}>
             <Card>
               <CardHeader><CardTitle>Fleet utilization (last 30 days)</CardTitle><CardDescription>Compare completed trips, recorded distance, fuel spend, and active reservations by vehicle.</CardDescription></CardHeader>
               <CardContent>
                 <DataTable data={dashboard?.utilization ?? []} columns={utilizationColumns} exportFilename="transport-utilization-30-days.csv" />
               </CardContent>
             </Card>
+            </section>
 
-            <p className="flex items-center gap-2 text-xs text-slate-500"><Wrench className="h-4 w-4" />Vehicle status changes are blocked while an approved or active trip is assigned to that vehicle.</p>
+            <p hidden={activeWorkspace !== "fleet"} className="flex items-center gap-2 text-xs text-slate-500"><Wrench className="h-4 w-4" />Vehicle status changes are blocked while an approved or active trip is assigned to that vehicle.</p>
           </>
         )}
       </div>

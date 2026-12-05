@@ -159,6 +159,7 @@ describe("ICT and helpdesk operations", () => {
     setAuth(true);
     renderPage();
 
+    fireEvent.click(await screen.findByRole("button", { name: "ICT assets" }));
     fireEvent.change(await screen.findByLabelText("Asset tag"), { target: { value: "ICT-001" } });
     fireEvent.change(screen.getByLabelText("Asset name"), { target: { value: "Core switch" } });
     fireEvent.change(screen.getByLabelText("Physical location"), { target: { value: "Server room" } });
@@ -181,9 +182,11 @@ describe("ICT and helpdesk operations", () => {
   it("lets staff submit a ticket for their linked profile without showing manager records", async () => {
     renderPage();
 
-    expect(await screen.findByText("My tickets")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "My tickets" })).toBeInTheDocument();
     expect(screen.queryByText("ICT and network asset register")).toBeNull();
     expect(screen.queryByText("Incident categories")).toBeNull();
+    expect(screen.queryByRole("button", { name: "ICT assets" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Software licenses" })).toBeNull();
     expect(screen.getByLabelText("Requester")).toHaveProperty("disabled", true);
     expect(screen.getByLabelText("Requester")).toHaveValue("staff-1");
 

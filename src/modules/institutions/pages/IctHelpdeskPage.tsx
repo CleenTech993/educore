@@ -64,6 +64,9 @@ export function IctHelpdeskPage() {
   const { session, can } = useAuth();
   const tenantId = session?.activeTenantId ?? "";
   const canManage = can("institution.structure.manage");
+  const [activeWorkspace, setActiveWorkspace] = useState<
+    "submit" | "tickets" | "categories" | "assets" | "asset-service" | "licenses"
+  >(() => (canManage ? "tickets" : "submit"));
   const [pending, setPending] = useState(false);
   const [operationError, setOperationError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -237,6 +240,30 @@ export function IctHelpdeskPage() {
               <KpiCard title={canManage ? "Assets in Service" : "Resolved (30 Days)"} value={canManage ? dashboard?.metrics.assets_in_service ?? 0 : dashboard?.ticket_metrics.resolved_last_30d ?? 0} icon={<Computer className="h-4 w-4" />} />
             </div>
 
+            <div className="sticky top-14 z-10 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex min-w-max gap-2" role="group" aria-label="ICT and helpdesk workspaces">
+                {([
+                  ["submit", "Report an issue"],
+                  ["tickets", canManage ? "Helpdesk queue" : "My tickets"],
+                  ...(canManage
+                    ? [["categories", "Incident categories"], ["assets", "ICT assets"], ["asset-service", "Asset servicing"], ["licenses", "Software licenses"]] as const
+                    : []),
+                ] as const).map(([workspace, label]) => (
+                  <Button
+                    key={workspace}
+                    type="button"
+                    size="sm"
+                    variant={activeWorkspace === workspace ? "default" : "outline"}
+                    aria-pressed={activeWorkspace === workspace}
+                    onClick={() => setActiveWorkspace(workspace)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <section hidden={activeWorkspace !== "submit"}>
             <Card>
               <CardHeader><CardTitle>Report an ICT issue</CardTitle><CardDescription>Submit a support ticket under an incident category. Your ticket and its response history will be available here.</CardDescription></CardHeader>
               <CardContent>
@@ -263,7 +290,9 @@ export function IctHelpdeskPage() {
                 )}
               </CardContent>
             </Card>
+            </section>
 
+            <section hidden={activeWorkspace !== "tickets"}>
             <Card>
               <CardHeader><CardTitle>{canManage ? "Helpdesk queue" : "My tickets"}</CardTitle><CardDescription>{canManage ? "Assign technicians, track response and resolution times, and preserve the ticket's full service history." : "Track technician assignment, status, first response, and resolution for your reported tickets."}</CardDescription></CardHeader>
               <CardContent className="space-y-4">
@@ -296,9 +325,11 @@ export function IctHelpdeskPage() {
                 <DataTable data={dashboard?.ticket_history ?? []} columns={ticketHistoryColumns} exportFilename="ict-ticket-service-history.csv" />
               </CardContent>
             </Card>
+            </section>
 
             {canManage && (
               <>
+                <section hidden={activeWorkspace !== "categories"}>
                 <Card>
                   <CardHeader><CardTitle>Incident categories</CardTitle><CardDescription>Configure the categories available to staff when they report an ICT incident.</CardDescription></CardHeader>
                   <CardContent className="space-y-4">
@@ -321,7 +352,9 @@ export function IctHelpdeskPage() {
                     ]} exportFilename="ict-incident-categories.csv" />
                   </CardContent>
                 </Card>
+                </section>
 
+                <section hidden={activeWorkspace !== "assets"}>
                 <Card>
                   <CardHeader><CardTitle>ICT and network asset register</CardTitle><CardDescription>Register endpoints, servers, printers, and network equipment. Network identifiers are restricted to ICT managers.</CardDescription></CardHeader>
                   <CardContent className="space-y-4">
@@ -379,6 +412,14 @@ export function IctHelpdeskPage() {
                         "ICT asset status, assignment, and history updated."
                       )}>Save asset update</Button>
                     </div>
+                  </CardContent>
+                </Card>
+                </section>
+
+                <section hidden={activeWorkspace !== "asset-service"}>
+                <Card>
+                  <CardHeader><CardTitle>Asset servicing &amp; history</CardTitle><CardDescription>Record service work and review asset service and change history.</CardDescription></CardHeader>
+                  <CardContent className="space-y-4">
                     <div className="grid gap-3 md:grid-cols-4">
                       <div className="space-y-1"><Label htmlFor="ict-service-asset">Asset</Label><Select id="ict-service-asset" value={serviceAssetId} onChange={(event) => setServiceAssetId(event.target.value)} required><option value="">Select asset</option>{assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.asset_tag} · {asset.asset_name}</option>)}</Select></div>
                       <div className="space-y-1"><Label htmlFor="ict-service-technician">Technician</Label><Select id="ict-service-technician" value={serviceTechnicianId} onChange={(event) => setServiceTechnicianId(event.target.value)}><option value="">Not recorded</option>{staff.map((person) => <option key={person.id} value={person.id}>{person.first_name} {person.last_name}</option>)}</Select></div>
@@ -405,7 +446,9 @@ export function IctHelpdeskPage() {
                     <div className="flex items-center gap-2 text-xs text-slate-500"><Network className="h-4 w-4" />Network identifiers are visible only to authorized ICT managers.</div>
                   </CardContent>
                 </Card>
+                </section>
 
+                <section hidden={activeWorkspace !== "licenses"}>
                 <Card>
                   <CardHeader><CardTitle>Software licenses</CardTitle><CardDescription>Track products, vendors, seats, expiry, renewal costs, and contract references. Do not store license keys here.</CardDescription></CardHeader>
                   <CardContent className="space-y-4">
@@ -473,6 +516,7 @@ export function IctHelpdeskPage() {
                   </CardContent>
                 </Card>
                 <div className="flex items-center gap-2 text-xs text-slate-500"><KeyRound className="h-4 w-4" />License keys and credentials are intentionally not stored in EduCore.</div>
+                </section>
               </>
             )}
           </>
