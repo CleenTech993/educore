@@ -73,6 +73,25 @@ export function DepartmentOperationsWorkspace({
   canManageQuality,
   canManageDocuments,
 }: DepartmentOperationsWorkspaceProps) {
+  type OperationsView = "meetings" | "plans" | "quality" | "documents";
+  const views: Array<{ id: OperationsView; label: string; visible: boolean }> = [
+    { id: "meetings", label: "Meetings & actions", visible: canViewWorkspace || canManageMeetings },
+    { id: "plans", label: "Work plans", visible: canViewWorkspace || canManageWorkplans || canApproveWorkplans },
+    { id: "quality", label: "Quality", visible: canViewQuality || canManageQuality },
+    { id: "documents", label: "Documents", visible: canViewWorkspace || canManageDocuments },
+  ];
+  const visibleViews = views.filter((view) => view.visible);
+  const initialView: OperationsView = canManageMeetings || canViewWorkspace
+    ? "meetings"
+    : canManageWorkplans || canApproveWorkplans
+      ? "plans"
+      : canViewQuality || canManageQuality
+        ? "quality"
+        : "documents";
+  const [selectedView, setSelectedView] = useState<OperationsView>(initialView);
+  const activeView = visibleViews.some((view) => view.id === selectedView)
+    ? selectedView
+    : visibleViews[0]?.id ?? initialView;
   const queryClient = useQueryClient();
   const queryKey = ["department-operations", tenantId, departmentId];
   const [feedback, setFeedback] = useState("");
@@ -298,13 +317,27 @@ export function DepartmentOperationsWorkspace({
     <section className="space-y-6">
       <div>
         <h2 className="text-lg font-semibold">Department operations</h2>
-        <p className="mt-1 text-sm text-slate-500">Meetings, work planning, quality actions and versioned departmental records.</p>
+        <p className="mt-1 text-sm text-slate-500">Choose a workspace to focus on one department workflow.</p>
+      </div>
+      <div className="sticky top-28 z-10 flex flex-wrap gap-2 border-b border-slate-200 bg-white/95 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95" role="group" aria-label="Department operation workspaces">
+        {visibleViews.map((view) => (
+          <Button
+            key={view.id}
+            type="button"
+            size="sm"
+            variant={activeView === view.id ? "default" : "outline"}
+            aria-pressed={activeView === view.id}
+            onClick={() => setSelectedView(view.id)}
+          >
+            {view.label}
+          </Button>
+        ))}
       </div>
       {feedback && <SuccessBanner message={feedback} />}
       {errors.map((error, index) => <ErrorState key={`${error.message}-${index}`} title="Department operation failed" error={error.message} />)}
 
       {(canViewWorkspace || canManageMeetings) && (
-        <Card>
+        <Card hidden={activeView !== "meetings"}>
           <CardHeader>
             <CardTitle>Meetings and action tracking</CardTitle>
             <CardDescription>Record departmental meetings, agenda, minutes and assigned follow-up actions.</CardDescription>
@@ -390,7 +423,7 @@ export function DepartmentOperationsWorkspace({
       )}
 
       {(canViewWorkspace || canManageWorkplans || canApproveWorkplans) && (
-        <Card>
+        <Card hidden={activeView !== "plans"}>
           <CardHeader>
             <CardTitle>Work plans and tasks</CardTitle>
             <CardDescription>Draft, submit, approve and track departmental plans. Approval actions are separately authorized and audited.</CardDescription>
@@ -470,7 +503,7 @@ export function DepartmentOperationsWorkspace({
       )}
 
       {(canViewQuality || canManageQuality) && (
-        <Card>
+        <Card hidden={activeView !== "quality"}>
           <CardHeader><CardTitle>Quality reviews and corrective actions</CardTitle><CardDescription>Track internal or external reviews, findings, responsible staff, due dates and verification.</CardDescription></CardHeader>
           <CardContent className="space-y-5">
             {canManageQuality && (
@@ -533,7 +566,7 @@ export function DepartmentOperationsWorkspace({
       )}
 
       {(canViewWorkspace || canManageDocuments) && (
-        <Card>
+        <Card hidden={activeView !== "documents"}>
           <CardHeader><CardTitle>Department document centre</CardTitle><CardDescription>Store internal or restricted documents with version history and permission-controlled file access (maximum 25 MB per file).</CardDescription></CardHeader>
           <CardContent className="space-y-5">
             {canManageDocuments && (

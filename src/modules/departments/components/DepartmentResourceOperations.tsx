@@ -73,6 +73,22 @@ export function DepartmentResourceOperations({
   canRequestAssets,
   canManageAssetRequests,
 }: DepartmentResourceOperationsProps) {
+  type ResourceView = "budget" | "procurement" | "assets";
+  const views: Array<{ id: ResourceView; label: string; visible: boolean }> = [
+    { id: "budget", label: "Budget", visible: canViewBudget || canSubmitBudget || canApproveBudget },
+    { id: "procurement", label: "Procurement", visible: canManageProcurement },
+    { id: "assets", label: "Assets & stores", visible: canViewAssets || canRequestAssets || canManageAssetRequests },
+  ];
+  const visibleViews = views.filter((view) => view.visible);
+  const initialView: ResourceView = canViewBudget || canSubmitBudget || canApproveBudget
+    ? "budget"
+    : canManageProcurement
+      ? "procurement"
+      : "assets";
+  const [selectedView, setSelectedView] = useState<ResourceView>(initialView);
+  const activeView = visibleViews.some((view) => view.id === selectedView)
+    ? selectedView
+    : visibleViews[0]?.id ?? initialView;
   const queryClient = useQueryClient();
   const queryKey = ["department-resource-workspace", tenantId, departmentId];
   const [feedback, setFeedback] = useState("");
@@ -202,14 +218,28 @@ export function DepartmentResourceOperations({
     <section className="space-y-6">
       <div>
         <h2 className="text-lg font-semibold">Department budgets, procurement and assets</h2>
-        <p className="mt-1 text-sm text-slate-500">Department requests use institutional finance and procurement approvals; they do not bypass central controls.</p>
+        <p className="mt-1 text-sm text-slate-500">Choose a resource area. Requests continue through the institution’s normal approval controls.</p>
+      </div>
+      <div className="sticky top-28 z-10 flex flex-wrap gap-2 border-b border-slate-200 bg-white/95 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95" role="group" aria-label="Department resource workspaces">
+        {visibleViews.map((view) => (
+          <Button
+            key={view.id}
+            type="button"
+            size="sm"
+            variant={activeView === view.id ? "default" : "outline"}
+            aria-pressed={activeView === view.id}
+            onClick={() => setSelectedView(view.id)}
+          >
+            {view.label}
+          </Button>
+        ))}
       </div>
       {feedback && <SuccessBanner message={feedback} />}
       {errors.map((error, index) => <ErrorState key={`${error.message}-${index}`} title="Department resource operation failed" error={error.message} />)}
       {workspaceQuery.isLoading && <LoadingState message="Loading authorized department resource records..." />}
 
       {(canViewBudget || canSubmitBudget || canApproveBudget) && workspace && (
-        <Card>
+        <Card hidden={activeView !== "budget"}>
           <CardHeader><CardTitle>Department budget allocations</CardTitle><CardDescription>Requests become budget allocations only after finance approval; budget revisions remain under central finance control.</CardDescription></CardHeader>
           <CardContent className="space-y-5">
             {canSubmitBudget && (
@@ -248,7 +278,7 @@ export function DepartmentResourceOperations({
       )}
 
       {canManageProcurement && workspace && (
-        <Card>
+        <Card hidden={activeView !== "procurement"}>
           <CardHeader><CardTitle>Department procurement</CardTitle><CardDescription>Raise multi-line requisitions against an approved departmental budget allocation and follow institution-wide approval progress.</CardDescription></CardHeader>
           <CardContent className="space-y-5">
             {canManageProcurement && (
@@ -288,7 +318,7 @@ export function DepartmentResourceOperations({
       )}
 
       {(canViewAssets || canRequestAssets || canManageAssetRequests) && workspace && (
-        <Card>
+        <Card hidden={activeView !== "assets"}>
           <CardHeader><CardTitle>Department asset and stores requests</CardTitle><CardDescription>Submit transfer, maintenance or replenishment requests for the central inventory team to approve and track.</CardDescription></CardHeader>
           <CardContent className="space-y-5">
             {canRequestAssets && (

@@ -43,6 +43,9 @@ import { DepartmentCorrespondencePanel } from "../components/DepartmentCorrespon
 import { DepartmentReportsPanel } from "../components/DepartmentReportsPanel";
 import { DepartmentResourceOperations } from "../components/DepartmentResourceOperations";
 
+type DepartmentSection = "overview" | "profile" | "people" | "operations" | "correspondence" | "resources" | "reports";
+type DepartmentPeopleView = "appointments" | "positions" | "head";
+
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function DepartmentsPage() {
@@ -50,6 +53,9 @@ export function DepartmentsPage() {
   const tenantId = session?.activeTenantId ?? "";
   const queryClient = useQueryClient();
   const [selectedDepartmentId, setSelectedDepartmentId] = useState("");
+  const [selectedSection, setSelectedSection] = useState<DepartmentSection>("overview");
+  const [selectedPeopleView, setSelectedPeopleView] = useState<DepartmentPeopleView>("appointments");
+  const [showCreateDepartment, setShowCreateDepartment] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [departmentDraft, setDepartmentDraft] = useState({ code: "", name: "", description: "", campusId: "", categoryId: "" });
   const [categoryDraft, setCategoryDraft] = useState({ code: "", name: "", description: "" });
@@ -103,6 +109,46 @@ export function DepartmentsPage() {
   const canViewWorkspace = can("departments.view") || can("institution.structure.manage");
   const canManageReports = can("departments.manage_reports") || can("institution.structure.manage");
   const canManageDepartmentDocuments = can("departments.manage_documents") || can("institution.structure.manage");
+  const canManageMeetings = can("departments.meetings.secretariat") || can("departments.manage_meetings") || can("institution.structure.manage");
+  const canManageWorkplans = can("departments.manage_workplans") || can("institution.structure.manage");
+  const canApproveWorkplans = can("departments.approve_workplans") || can("institution.structure.manage");
+  const canViewQuality = can("departments.view_quality") || can("institution.structure.manage");
+  const canManageQuality = can("departments.manage_quality") || can("institution.structure.manage");
+  const canAccessResources =
+    can("departments.view_budget") ||
+    can("departments.submit_budget") ||
+    can("finance.accounting.manage") ||
+    can("departments.submit_requisitions") ||
+    can("inventory.manage") ||
+    can("departments.view_assets") ||
+    can("departments.request_asset_transfer") ||
+    can("institution.structure.manage");
+  const allDepartmentSections: Array<{ id: DepartmentSection; label: string; visible: boolean }> = [
+    { id: "overview", label: "Overview", visible: canViewWorkspace },
+    { id: "profile", label: "Profile & categories", visible: canViewWorkspace || canUpdateDepartment || canCreateDepartment },
+    { id: "people", label: "People & structure", visible: canViewWorkspace || canAssignStaff || canAssignHead },
+    {
+      id: "operations",
+      label: "Operations",
+      visible: canViewWorkspace || canManageMeetings || canManageWorkplans || canApproveWorkplans || canViewQuality || canManageQuality || canManageDepartmentDocuments,
+    },
+    { id: "correspondence", label: "Correspondence", visible: canViewWorkspace || canManageDepartmentDocuments },
+    { id: "resources", label: "Resources", visible: canAccessResources },
+    { id: "reports", label: "Reports", visible: canManageReports },
+  ];
+  const departmentSections = allDepartmentSections.filter((section) => section.visible);
+  const activeSection = departmentSections.some((section) => section.id === selectedSection)
+    ? selectedSection
+    : departmentSections[0]?.id ?? "overview";
+  const allPeopleViews: Array<{ id: DepartmentPeopleView; label: string; visible: boolean }> = [
+    { id: "appointments", label: "Appointments", visible: canViewWorkspace || canAssignStaff },
+    { id: "positions", label: "Positions & permissions", visible: canViewWorkspace || canAssignStaff },
+    { id: "head", label: "Department head", visible: canViewWorkspace || canAssignHead },
+  ];
+  const peopleViews = allPeopleViews.filter((view) => view.visible);
+  const activePeopleView = peopleViews.some((view) => view.id === selectedPeopleView)
+    ? selectedPeopleView
+    : peopleViews[0]?.id ?? "appointments";
   const canAccessPage = canViewWorkspace || canCreateDepartment || canManageReports;
 
   const positionsQuery = useQuery({
@@ -179,6 +225,7 @@ export function DepartmentsPage() {
     onSuccess: async () => {
       setFeedback("Department created.");
       setDepartmentDraft({ code: "", name: "", description: "", campusId: "", categoryId: "" });
+      setShowCreateDepartment(false);
       await queryClient.invalidateQueries({ queryKey: ["department-workspaces", tenantId] });
     },
   });
@@ -337,7 +384,21 @@ export function DepartmentsPage() {
           {workspacesQuery.isLoading ? <LoadingState message="Loading authorized department workspaces..." /> : null}
 
           {canCreateDepartment && (
-            <Card>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                aria-expanded={showCreateDepartment}
+                aria-controls="create-department-form"
+                onClick={() => setShowCreateDepartment((current) => !current)}
+              >
+                {showCreateDepartment ? "Close department form" : "Create department"}
+              </Button>
+            </div>
+          )}
+
+          {canCreateDepartment && showCreateDepartment && (
+            <Card id="create-department-form">
               <CardHeader>
                 <CardTitle>Create department</CardTitle>
                 <CardDescription>Use institution-defined department names and categories; codes are unique within the institution.</CardDescription>
@@ -371,8 +432,24 @@ export function DepartmentsPage() {
                 <KpiCard title="Classes · staff" value={`${activeDepartment.active_classes} · ${activeDepartment.staff_count}`} icon={<Building2 className="h-4 w-4" />} />
               </div>
 
-              {(canViewWorkspace || canUpdateDepartment || canAssignStaff || canAssignHead) && (
-              <>
+              <div className="sticky top-14 z-10 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex min-w-max gap-2" role="group" aria-label="Department workspaces">
+                  {departmentSections.map((section) => (
+                    <Button
+                      key={section.id}
+                      type="button"
+                      size="sm"
+                      variant={activeSection === section.id ? "default" : "outline"}
+                      aria-pressed={activeSection === section.id}
+                      onClick={() => setSelectedSection(section.id)}
+                    >
+                      {section.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <section hidden={activeSection !== "profile"} className="space-y-6">
               <div className="grid gap-6 xl:grid-cols-2">
                 <Card>
                   <CardHeader><CardTitle>Department profile</CardTitle><CardDescription>Institution-controlled metadata; changes are validated in the database.</CardDescription></CardHeader>
@@ -415,9 +492,26 @@ export function DepartmentsPage() {
                   </CardContent>
                 </Card>
               </div>
+              </section>
 
-              <Card>
-                <CardHeader><CardTitle>Organizational structure and appointments</CardTitle><CardDescription>Link existing HR staff profiles to departmental positions, reporting relationships and time-bounded/acting appointments. Appointment history is retained.</CardDescription></CardHeader>
+              <section hidden={activeSection !== "people"} className="space-y-6">
+              <div className="sticky top-28 z-10 flex flex-wrap gap-2 border-b border-slate-200 bg-white/95 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95" role="group" aria-label="People and structure workspaces">
+                {peopleViews.map((view) => (
+                  <Button
+                    key={view.id}
+                    type="button"
+                    size="sm"
+                    variant={activePeopleView === view.id ? "default" : "outline"}
+                    aria-pressed={activePeopleView === view.id}
+                    onClick={() => setSelectedPeopleView(view.id)}
+                  >
+                    {view.label}
+                  </Button>
+                ))}
+              </div>
+
+              <Card hidden={activePeopleView !== "appointments"}>
+                <CardHeader><CardTitle>Staff appointments</CardTitle><CardDescription>Assign staff to department positions, set reporting lines and record appointment dates. Previous appointments remain in the history.</CardDescription></CardHeader>
                 <CardContent className="space-y-5">
                   {canAssignStaff && (
                     <form className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" onSubmit={(event) => { event.preventDefault(); assignmentMutation.mutate(); }}>
@@ -430,20 +524,6 @@ export function DepartmentsPage() {
                       <div className="sm:col-span-2 xl:col-span-4"><Button type="submit" disabled={assignmentMutation.isPending || !staffDraft.staffId || !staffDraft.positionId}>Assign staff</Button></div>
                     </form>
                   )}
-                  {canAssignStaff && (
-                    <form className="grid gap-3 rounded-lg border border-slate-200 p-4 sm:grid-cols-2 xl:grid-cols-4 dark:border-slate-800" onSubmit={(event) => { event.preventDefault(); positionMutation.mutate(); }}>
-                      <div><Label>New position code</Label><Input required maxLength={40} value={positionDraft.code} onChange={(event) => setPositionDraft((current) => ({ ...current, code: event.target.value }))} /></div>
-                      <div><Label>Position name</Label><Input required maxLength={120} value={positionDraft.name} onChange={(event) => setPositionDraft((current) => ({ ...current, name: event.target.value }))} /></div>
-                      <div><Label>Description</Label><Input maxLength={1000} value={positionDraft.description} onChange={(event) => setPositionDraft((current) => ({ ...current, description: event.target.value }))} /></div>
-                      <div className="flex items-end"><Button type="submit" variant="outline" disabled={positionMutation.isPending}>Add custom position</Button></div>
-                    </form>
-                  )}
-                  <DepartmentPositionPermissionsCard
-                    tenantId={tenantId}
-                    departmentId={departmentId}
-                    positions={positionsQuery.data ?? []}
-                    canManage={can("institution.structure.manage")}
-                  />
                   {staffAssignmentsQuery.isLoading ? <LoadingState /> : (
                     <DataTable
                       data={staffAssignmentsQuery.data ?? []}
@@ -465,33 +545,56 @@ export function DepartmentsPage() {
                 </CardContent>
               </Card>
 
-              </>
-              )}
+              <Card hidden={activePeopleView !== "positions"}>
+                <CardHeader><CardTitle>Department positions &amp; permissions</CardTitle><CardDescription>Create department-specific positions and manage position-scoped permissions where authorized.</CardDescription></CardHeader>
+                <CardContent className="space-y-5">
+                  {canAssignStaff && (
+                    <form className="grid gap-3 rounded-lg border border-slate-200 p-4 sm:grid-cols-2 xl:grid-cols-4 dark:border-slate-800" onSubmit={(event) => { event.preventDefault(); positionMutation.mutate(); }}>
+                      <div><Label>New position code</Label><Input required maxLength={40} value={positionDraft.code} onChange={(event) => setPositionDraft((current) => ({ ...current, code: event.target.value }))} /></div>
+                      <div><Label>Position name</Label><Input required maxLength={120} value={positionDraft.name} onChange={(event) => setPositionDraft((current) => ({ ...current, name: event.target.value }))} /></div>
+                      <div><Label>Description</Label><Input maxLength={1000} value={positionDraft.description} onChange={(event) => setPositionDraft((current) => ({ ...current, description: event.target.value }))} /></div>
+                      <div className="flex items-end"><Button type="submit" variant="outline" disabled={positionMutation.isPending}>Add custom position</Button></div>
+                    </form>
+                  )}
+                  <DepartmentPositionPermissionsCard
+                    tenantId={tenantId}
+                    departmentId={departmentId}
+                    positions={positionsQuery.data ?? []}
+                    canManage={can("institution.structure.manage")}
+                  />
+                </CardContent>
+              </Card>
+              </section>
 
-              <DepartmentOperationsWorkspace
+              <section hidden={activeSection !== "operations"}>
+                <DepartmentOperationsWorkspace
                 tenantId={tenantId}
                 departmentId={departmentId}
                 userId={session?.userId ?? ""}
                 assignments={staffAssignmentsQuery.data ?? []}
                 canViewWorkspace={canViewWorkspace}
-                canManageMeetings={can("departments.meetings.secretariat") || can("departments.manage_meetings") || can("institution.structure.manage")}
-                canManageWorkplans={can("departments.manage_workplans") || can("institution.structure.manage")}
-                canApproveWorkplans={can("departments.approve_workplans") || can("institution.structure.manage")}
-                canViewQuality={can("departments.view_quality") || can("institution.structure.manage")}
-                canManageQuality={can("departments.manage_quality") || can("institution.structure.manage")}
+                canManageMeetings={canManageMeetings}
+                canManageWorkplans={canManageWorkplans}
+                canApproveWorkplans={canApproveWorkplans}
+                canViewQuality={canViewQuality}
+                canManageQuality={canManageQuality}
                 canManageDocuments={canManageDepartmentDocuments}
-              />
+                />
+              </section>
 
-              {(canViewWorkspace || canManageDepartmentDocuments) && (
+              <section hidden={activeSection !== "correspondence"}>
+                {(canViewWorkspace || canManageDepartmentDocuments) && (
                 <DepartmentCorrespondencePanel
                   tenantId={tenantId}
                   departmentId={departmentId}
                   canView={canViewWorkspace}
                   canManage={canManageDepartmentDocuments}
                 />
-              )}
+                )}
+              </section>
 
-              <DepartmentResourceOperations
+              <section hidden={activeSection !== "resources"}>
+                <DepartmentResourceOperations
                 tenantId={tenantId}
                 departmentId={departmentId}
                 canViewBudget={can("departments.view_budget") || can("institution.structure.manage")}
@@ -501,12 +604,15 @@ export function DepartmentsPage() {
                 canViewAssets={can("departments.view_assets") || can("institution.structure.manage")}
                 canRequestAssets={can("departments.request_asset_transfer") || can("institution.structure.manage")}
                 canManageAssetRequests={can("inventory.manage") || can("institution.structure.manage")}
-              />
+                />
+              </section>
 
-              {canManageReports && <DepartmentReportsPanel tenantId={tenantId} departmentId={departmentId} />}
+              <section hidden={activeSection !== "reports"}>
+                {canManageReports && <DepartmentReportsPanel tenantId={tenantId} departmentId={departmentId} />}
+              </section>
 
-              <div className="grid gap-6 xl:grid-cols-2">
-                <Card>
+              <section hidden={activeSection !== "people"} className="space-y-6">
+                <Card hidden={activePeopleView !== "head"}>
                   <CardHeader><CardTitle>Head of Department</CardTitle><CardDescription>Appointments require an active staff profile assigned to this department and retain a decision reason/history.</CardDescription></CardHeader>
                   <CardContent className="space-y-4">
                     {canAssignHead ? (
@@ -528,10 +634,12 @@ export function DepartmentsPage() {
                     />
                   </CardContent>
                 </Card>
+              </section>
 
+              <section hidden={activeSection !== "overview"}>
                 <Card>
-                  <CardHeader><CardTitle>Connected central services</CardTitle><CardDescription>Department records remain synchronized with their central source modules; these links do not bypass their approval controls.</CardDescription></CardHeader>
-                  <CardContent className="grid gap-2 sm:grid-cols-2">
+                  <CardHeader><CardTitle>Department snapshot</CardTitle><CardDescription>Use the workspaces above to manage department profiles, staff, operations and resources. Related academic and finance records remain in their central systems.</CardDescription></CardHeader>
+                  <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     <Link className="rounded border p-3 text-sm hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800" to="/app/students"><Users className="mr-2 inline h-4 w-4" />Student records</Link>
                     <Link className="rounded border p-3 text-sm hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800" to="/app/academics"><GraduationCap className="mr-2 inline h-4 w-4" />Programmes and classes</Link>
                     <Link className="rounded border p-3 text-sm hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800" to="/app/timetable"><CalendarClock className="mr-2 inline h-4 w-4" />Timetable</Link>
@@ -540,10 +648,17 @@ export function DepartmentsPage() {
                     <Link className="rounded border p-3 text-sm hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800" to="/app/inventory"><Building2 className="mr-2 inline h-4 w-4" />Procurement and stores</Link>
                   </CardContent>
                 </Card>
-              </div>
+              </section>
             </>
           ) : !workspacesQuery.isLoading && (workspacesQuery.data ?? []).length === 0 && (
-            <Card><CardContent className="py-8"><p className="text-sm text-slate-500">{canCreateDepartment ? "Create a department to start its workspace." : "No department workspace is assigned to your account."}</p></CardContent></Card>
+            <Card>
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 py-8">
+                <p className="text-sm text-slate-500">{canCreateDepartment ? "No departments yet. Create one to start a workspace." : "No department workspace is assigned to your account."}</p>
+                {canCreateDepartment && (
+                  <Button type="button" onClick={() => setShowCreateDepartment(true)}>Create first department</Button>
+                )}
+              </CardContent>
+            </Card>
           )}
         </div>
       )}
