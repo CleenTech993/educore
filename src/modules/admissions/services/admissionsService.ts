@@ -49,6 +49,11 @@ export interface AdmissionApplicationRow {
   workflow_request_status: "pending" | "approved" | "rejected" | "cancelled" | null;
   current_step_name: string | null;
   student_admission_number: string | null;
+  application_channel?: "ONLINE" | "WALK_IN";
+  captured_by?: string | null;
+  admissions_office_id?: string | null;
+  campus_id?: string | null;
+  application_date?: string;
 }
 
 export interface MyAdmissionApplicationRow {
@@ -154,47 +159,25 @@ export async function submitOnlineApplication(
   input: SubmitApplicationInput
 ): Promise<AdmissionApplicationRow> {
   assertTenantContext(input.tenant_id);
-  const client = getSupabaseClient();
-  const application_number = generateApplicationNumber(instCode);
-  const generatedId = crypto.randomUUID();
-
-  // Insert without chaining .select() so anonymous applicants do not require SELECT RLS
-  const { error } = await client.from("admission_applications").insert({
-    id: generatedId,
-    ...input,
-    application_number,
-    status: "submitted",
+  void instCode;
+  const { data, error } = await getSupabaseClient().rpc("submit_walk_in_admission_application", {
+    p_tenant_id: input.tenant_id,
+    p_application: { ...input, submit: true, acknowledged: false, acknowledgement_method: "staff_capture" },
   });
-
-  if (error) {
-    if (error.message.includes("idx_unique_applicant_intake_id")) {
-      throw new Error("An active application already exists for this ID/Birth Certificate in the selected intake.");
-    }
-    throw new Error(error.message);
+  if (error) throw new Error(error.message);
+  const result = data as { id?: unknown; application_number?: unknown; status?: unknown } | null;
+  if (typeof result?.id !== "string" || typeof result.application_number !== "string") {
+    throw new Error("The walk-in admissions service returned an incomplete reference.");
   }
-
   return {
-    id: generatedId,
-    tenant_id: input.tenant_id,
-    intake_id: input.intake_id,
-    application_number,
-    first_name: input.first_name,
+    ...input,
+    id: result.id,
+    application_number: result.application_number,
     middle_name: input.middle_name ?? null,
-    last_name: input.last_name,
-    gender: input.gender,
-    date_of_birth: input.date_of_birth,
-    national_id_or_birth_cert: input.national_id_or_birth_cert,
-    email: input.email,
-    phone: input.phone,
-    county: input.county,
-    guardian_name: input.guardian_name,
-    guardian_phone: input.guardian_phone,
-    guardian_relationship: input.guardian_relationship,
     previous_school: input.previous_school ?? null,
     kcse_index_number: input.kcse_index_number ?? null,
     kcse_year: input.kcse_year ?? null,
     kcse_mean_grade: input.kcse_mean_grade ?? null,
-    first_choice_programme_id: input.first_choice_programme_id,
     second_choice_programme_id: input.second_choice_programme_id ?? null,
     admitted_programme_id: null,
     application_fee_kes: 0,
@@ -204,12 +187,13 @@ export async function submitOnlineApplication(
     admission_fee_paid: false,
     admission_fee_payment_method: null,
     admission_fee_paid_at: null,
-    status: "submitted",
+    status: result.status === "draft" ? "draft" : "submitted",
     departmental_review_status: "pending",
     submitted_at: new Date().toISOString(),
     workflow_request_status: null,
     current_step_name: null,
     student_admission_number: null,
+    application_channel: "WALK_IN",
   };
 }
 
@@ -442,6 +426,33 @@ export async function listAdmissionSelectionRecords(
     .order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
   return (data ?? []) as AdmissionSelectionRecordRow[];
+}
+
+export interface AdmissionDuplicateRow {
+  application_id: string;
+  application_number: string;
+  first_name: string;
+  last_name: string;
+  matched_on: string[];
+}
+
+export async function detectAdmissionDuplicates(params: {
+  tenantId: string;
+  nationalId?: string;
+  phone?: string;
+  email?: string;
+  kcseIndex?: string;
+}): Promise<AdmissionDuplicateRow[]> {
+  assertTenantContext(params.tenantId);
+  const { data, error } = await getSupabaseClient().rpc("detect_admission_duplicates", {
+    p_tenant_id: params.tenantId,
+    p_national_id: params.nationalId ?? null,
+    p_phone: params.phone ?? null,
+    p_email: params.email ?? null,
+    p_kcse_index: params.kcseIndex ?? null,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as AdmissionDuplicateRow[];
 }
 
 export async function listAdmissionOffers(tenantId: string): Promise<AdmissionOfferRow[]> {

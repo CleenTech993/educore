@@ -27,6 +27,7 @@ import { listIntakes, listProgrammes } from "../../academics/services/academicsS
 import { initiateMpesaStkPush } from "../../finance/services/financeService";
 import type { MpesaPaymentMethod } from "../../institutions/services/mpesaConfigService";
 import {
+  detectAdmissionDuplicates,
   getApplicationDocumentUrl,
   listAdmissionOffers,
   listApplicationDocuments,
@@ -40,6 +41,7 @@ import {
   updateApplicationWorkflowStatus,
   type AdmissionApplicationDocumentRow,
   type AdmissionApplicationRow,
+  type AdmissionDuplicateRow,
 } from "../services/admissionsService";
 
 const applySchema = z.object({
@@ -83,6 +85,8 @@ export function AdmissionsPage() {
   const [selectionRationale, setSelectionRationale] = useState("");
   const [selectionCommitteeMembers, setSelectionCommitteeMembers] = useState("");
   const [selectionConflicts, setSelectionConflicts] = useState("");
+  const [channelFilter, setChannelFilter] = useState<"ALL" | "ONLINE" | "WALK_IN">("ALL");
+  const [duplicateMatches, setDuplicateMatches] = useState<AdmissionDuplicateRow[]>([]);
 
   const appsQuery = useQuery({ queryKey: ["admissions", tenantId], queryFn: () => listAdmissionApplications(tenantId), enabled: Boolean(tenantId) });
   const offersQuery = useQuery({ queryKey: ["admission-offers", tenantId], queryFn: () => listAdmissionOffers(tenantId), enabled: Boolean(tenantId) });
@@ -100,11 +104,24 @@ export function AdmissionsPage() {
   });
 
   const submitMutation = useMutation({
-    mutationFn: (vals: z.infer<typeof applySchema>) =>
-      submitOnlineApplication(membership!.institution.code, { ...vals, tenant_id: tenantId }),
+    mutationFn: async (vals: z.infer<typeof applySchema>) => {
+      const matches = await detectAdmissionDuplicates({
+        tenantId,
+        nationalId: vals.national_id_or_birth_cert,
+        phone: vals.phone,
+        email: vals.email,
+        kcseIndex: vals.kcse_index_number,
+      });
+      setDuplicateMatches(matches);
+      if (matches.length > 0) {
+        throw new Error("Possible duplicate applicant found. Review the existing application record before continuing.");
+      }
+      return submitOnlineApplication(membership!.institution.code, { ...vals, tenant_id: tenantId });
+    },
     onSuccess: (created) => {
       setFeedback(`Application ${created.application_number} submitted.`);
       setActionError(null);
+      setDuplicateMatches([]);
       setShowForm(false);
       form.reset();
       void queryClient.invalidateQueries({ queryKey: ["admissions", tenantId] });
@@ -252,7 +269,10 @@ export function AdmissionsPage() {
     }), setActionError);
   };
 
-  const apps = appsQuery.data ?? [];
+  const allApps = appsQuery.data ?? [];
+  const apps = channelFilter === "ALL"
+    ? allApps
+    : allApps.filter((application) => (application.application_channel ?? "ONLINE") === channelFilter);
   const selectionApplication = apps.find((application) => application.id === selectionApplicationId) ?? null;
   const selectionHistoryQuery = useQuery({
     queryKey: ["admission-selection-records", tenantId, selectionApplicationId],
@@ -262,6 +282,11 @@ export function AdmissionsPage() {
   const feeApplication = apps.find((application) => application.id === feeApplicationId) ?? null;
   const columns: ColumnDef<AdmissionApplicationRow>[] = [
     { key: "appNo", header: "App No.", render: (a) => <span className="font-mono text-xs font-semibold">{a.application_number}</span>, exportValue: (a) => a.application_number },
+    { key: "channel", header: "Channel", render: (a) => (
+      <Badge tone={a.application_channel === "WALK_IN" ? "warning" : "info"}>
+        {(a.application_channel ?? "ONLINE").replace("_", "-")}
+      </Badge>
+    ), exportValue: (a) => a.application_channel ?? "ONLINE" },
     { key: "name", header: "Applicant", render: (a) => `${a.first_name} ${a.last_name}`, exportValue: (a) => `${a.first_name} ${a.last_name}` },
     { key: "admissionNo", header: "Admission No.", render: (a) => a.student_admission_number ?? "Not issued", exportValue: (a) => a.student_admission_number ?? "" },
     {
@@ -413,10 +438,21 @@ export function AdmissionsPage() {
               End-to-end applicant intake, KCSE verification, departmental review, admission approval & automatic student registration.
             </p>
           </div>
-          <Button onClick={() => setShowForm((v) => !v)}>
-            <UserPlus className="h-4 w-4" />
-            {showForm ? "Close Application Form" : "New Application"}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Select
+              aria-label="Application channel filter"
+              value={channelFilter}
+              onChange={(event) => setChannelFilter(event.target.value as "ALL" | "ONLINE" | "WALK_IN")}
+            >
+              <option value="ALL">All channels</option>
+              <option value="ONLINE">Online applications</option>
+              <option value="WALK_IN">Walk-in applications</option>
+            </Select>
+            <Button onClick={() => setShowForm((v) => !v)}>
+              <UserPlus className="h-4 w-4" />
+              {showForm ? "Close Walk-in Form" : "New Walk-in Application"}
+            </Button>
+          </div>
         </div>
 
         {feedback && <SuccessBanner message={feedback} />}
@@ -426,18 +462,28 @@ export function AdmissionsPage() {
 
         <div className="grid gap-4 sm:grid-cols-4">
           <KpiCard title="Total Applications" value={apps.length} />
+          <KpiCard title="Online" value={allApps.filter((a) => (a.application_channel ?? "ONLINE") === "ONLINE").length} />
+          <KpiCard title="Walk-in" value={allApps.filter((a) => a.application_channel === "WALK_IN").length} icon={<UserPlus className="h-4 w-4" />} />
           <KpiCard title="Pending Review" value={apps.filter((a) => ["submitted", "under_verification", "departmental_review"].includes(a.status)).length} icon={<Clock className="h-4 w-4" />} />
-          <KpiCard title="Enrolled Students" value={apps.filter((a) => a.status === "enrolled").length} />
-          <KpiCard title="Waitlisted / Rejected" value={apps.filter((a) => a.status === "waitlisted" || a.status === "rejected").length} />
         </div>
 
         {showForm && (
           <Card>
             <CardHeader>
-              <CardTitle>Submit Online Admission Application</CardTitle>
-              <CardDescription>Creates a verifiable intake application and enforces duplicate ID protection.</CardDescription>
+              <CardTitle>Register Walk-in Admission Application</CardTitle>
+              <CardDescription>Capture an applicant assisted by authorized admissions staff. Online and walk-in records share one workflow.</CardDescription>
             </CardHeader>
             <CardContent>
+              {duplicateMatches.length > 0 && (
+                <div className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs dark:border-amber-900 dark:bg-amber-950/30">
+                  <strong>Possible duplicate applicant:</strong>
+                  {duplicateMatches.map((match) => (
+                    <span key={match.application_id} className="ml-2">
+                      {match.application_number} — {match.first_name} {match.last_name} ({match.matched_on.join(", ")})
+                    </span>
+                  ))}
+                </div>
+              )}
               <form onSubmit={form.handleSubmit((v) => submitMutation.mutate(v))} className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <Label>Intake</Label>
